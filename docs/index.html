@@ -3,10 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Explore five years of historic winds across New Jersey.">
+<meta name="description" content="Explore historical wind speeds and wind-energy potential across New Jersey.">
 <title>Wind Catcher · New Jersey wind atlas</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="weather.js"></script>
+<script defer src="energy-predictions.js"></script>
+<script defer src="new-jersey.js"></script>
+<script defer src="turbine-model.js"></script>
+<script defer src="new-jersey-elevation.js"></script>
+<script defer src="site-recommendations.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -15,31 +20,101 @@
   <section class="intro">
     <div class="tag"><span></span> HISTORICAL WIND EXPLORER</div>
     <h1>Catch the <em>wind.</em></h1>
-    <p>Pick a spot in New Jersey and see how the wind changes from one day to the next.</p>
+    <p>Explore where a wind turbine could do well in New Jersey. Start with predicted sites between the archive dots, then compare them under the same turbine and sale price.</p>
   </section>
   <div class="dashboard">
     <section class="card map-card" aria-labelledby="map-title">
-      <div class="card-top"><div><h2 id="map-title">Wind map</h2><p>Daily average at 100 m above ground</p></div><span class="pill" id="count"></span></div>
-      <div class="map" id="map" role="group" aria-label="Sample locations plotted by latitude and longitude">
+      <div class="card-top"><div><h2 id="map-title">Wind map</h2><p id="map-subtitle">Daily average at 100 m above ground</p></div><span class="pill" id="count"></span></div>
+      <div class="view-controls"><label for="map-view">Map view</label><select id="map-view"><option value="wind">Daily wind speed</option><option value="energy">Annual energy potential</option><option value="prediction" selected>Model predictions</option></select></div>
+      <p class="map-instructions" id="pin-instructions" hidden>Click inside New Jersey or enter coordinates to estimate wind and turbine output for a new location.</p>
+      <div class="map" id="map" role="group" aria-label="Wind sample locations on a map of New Jersey">
+        <div class="map-plot" id="map-plot">
+          <svg id="state-map" aria-hidden="true"><path id="state-outline"></path></svg>
+          <span class="custom-pin" id="custom-pin" aria-hidden="true" hidden></span>
+        </div>
         <span class="north" aria-hidden="true">↑<br>N</span><span class="region" aria-hidden="true">NEW<br>JERSEY</span>
-        <div class="legend"><span>0</span><i></i><span>12+ m/s</span></div>
+        <div class="legend"><span id="legend-low">0</span><i></i><span id="legend-high">12+ m/s</span></div>
+        <div class="map-tooltip" id="map-tooltip" role="tooltip" hidden>
+          <strong id="tooltip-spot"></strong>
+          <p id="tooltip-period"></p>
+          <dl><div><dt>Average wind</dt><dd id="tooltip-wind"></dd></div><div><dt>Ground elevation</dt><dd id="tooltip-elevation"></dd></div><div><dt>Annual generation</dt><dd id="tooltip-energy"></dd></div><div><dt>Gross annual revenue</dt><dd id="tooltip-revenue"></dd></div></dl>
+          <p>Uses the turbine and price settings below the map.</p>
+        </div>
       </div>
-      <div class="timeline">
+      <section class="recommendations" id="recommendations" aria-labelledby="recommendations-title" hidden>
+        <h2 id="recommendations-title"><span aria-hidden="true">★</span> Recommended sites</h2>
+        <p>Five locations between archive sites, ranked by predicted annual generation. Select a star to see its estimate and the nearby sites used.</p>
+        <ol id="recommendation-list"></ol>
+      </section>
+      <div class="timeline" id="daily-controls">
         <div class="timeline-head"><label for="timeline">Explore by date</label><input aria-label="Choose a date" type="date" id="date"></div>
         <input type="range" id="timeline" aria-label="Explore by date">
         <div class="range-labels" id="range-labels"></div>
       </div>
+      <div class="view-controls" id="annual-controls" hidden><label for="energy-year">Year</label><select id="energy-year"></select></div>
+      <section class="elevation-chart" id="elevation-chart-panel" aria-labelledby="elevation-chart-title" hidden>
+        <h2 id="elevation-chart-title">Annual generation by…</h2>
+        <label class="chart-factor" for="generation-factor">Choose a factor
+          <select id="generation-factor"><option value="elevation">Ground elevation</option><option value="shore">Atlantic shore distance</option></select>
+        </label>
+        <p id="elevation-chart-period"></p>
+        <svg id="elevation-chart" viewBox="0 0 460 260" role="img" aria-labelledby="elevation-chart-title" aria-describedby="elevation-chart-period elevation-chart-selection">
+          <g id="elevation-chart-grid" aria-hidden="true"></g>
+          <g id="elevation-chart-points" aria-hidden="true"></g>
+          <text id="generation-axis" class="axis-title" x="250" y="254" text-anchor="middle">Ground elevation (m)</text>
+          <text class="axis-title" x="16" y="112" text-anchor="middle" transform="rotate(-90 16 112)">Generation (MWh/year)</text>
+        </svg>
+        <p id="elevation-chart-selection" aria-live="polite"></p>
+      </section>
+      <details class="scenario coordinates-entry" id="coordinates-entry" hidden>
+        <summary>Enter a location by coordinates</summary>
+        <form id="pin-form">
+          <div class="scenario-fields">
+            <label for="pin-latitude">Latitude (°N)<input id="pin-latitude" type="number" step="any" inputmode="decimal" placeholder="40.20" required></label>
+            <label for="pin-longitude">Longitude (°W)<input id="pin-longitude" type="number" step="any" inputmode="decimal" placeholder="74.60" required></label>
+          </div>
+          <button type="submit" class="clear-pin">Estimate at coordinates</button>
+          <p id="coordinate-error" role="status"></p>
+        </form>
+      </details>
+      <details class="scenario" open>
+        <summary>Turbine and electricity price</summary>
+        <div class="scenario-fields">
+          <label for="turbine-capacity">Turbine size (MW)<input id="turbine-capacity" type="number" min="0.1" max="30" step="0.1" required></label>
+          <label for="electricity-price">Sale price ($/MWh)<input id="electricity-price" type="number" min="0" max="1000" step="0.01" required></label>
+        </div>
+        <p>One turbine. Revenue is before costs and losses.</p>
+      </details>
     </section>
     <aside class="side">
       <section class="card details">
-        <div class="card-top"><h2>Selected spot</h2><span class="spot-icon" aria-hidden="true">◎</span></div>
+        <div class="card-top"><h2 id="site-title">Selected spot</h2><span class="spot-icon" id="site-icon" aria-hidden="true">◎</span></div>
         <label class="visually-hidden" for="location">Sample location</label>
         <select id="location"></select>
-        <div class="reading"><strong id="speed">—</strong> <span>m/s</span></div>
+        <div class="reading" id="standard-reading"><strong id="speed">—</strong> <span id="reading-unit">m/s</span></div>
         <p id="reading-date"></p>
-        <dl><div><dt>Elevation</dt><dd id="elevation"></dd></div><div><dt>Coordinates</dt><dd id="coords"></dd></div></dl>
+        <p id="energy-method" hidden>Higher scores indicate more wind-energy potential. The score is based on daily wind speed at 100 m.</p>
+        <section class="prediction" id="prediction-comparison" hidden aria-label="Model estimate compared with historical wind">
+          <div class="rank-row"><label for="model-rank">Long-term model estimate</label><output id="model-rank-label"></output><meter id="model-rank" min="0" max="100"></meter></div>
+          <div class="rank-row historical"><label for="archive-rank">Historical wind</label><output id="archive-rank-label"></output><meter id="archive-rank" min="0" max="100"></meter></div>
+          <p>Percentiles show how a site compares with the 84 locations on the map. A site in the 75th percentile ranks above about three quarters of them.</p>
+          <p id="prediction-summary" aria-live="polite"></p>
+          <details>
+            <summary>How the estimate works</summary>
+            <p>For each year, the model uses this spot’s coordinates and elevation and learns from wind data in three other regions. Its own region was held out. The map averages the five yearly estimates and compares them with the five-year historical average.</p>
+            <p>Potential is based on daily wind speed at 100 m. The scores compare sites and do not measure electricity generated.</p>
+            <dl><div><dt>Estimated score</dt><dd id="model-score"></dd></div><div><dt>Historical score</dt><dd id="archive-score"></dd></div></dl>
+          </details>
+        </section>
+        <p id="pin-neighbors" aria-live="polite" hidden></p>
+        <button type="button" class="clear-pin" id="clear-pin" hidden>Clear pin</button>
+        <dl aria-label="Turbine estimates" aria-live="polite"><div><dt>Average wind</dt><dd id="site-wind"></dd></div><div><dt>Annual generation</dt><dd id="site-energy"></dd></div><div><dt>Gross annual revenue</dt><dd id="site-revenue"></dd></div></dl>
+        <p id="site-period"></p>
+        <p>Estimates use daily mean winds at 100 m and the turbine settings below the map.</p>
+        <button type="button" id="save-comparison" class="clear-pin" hidden>Save as comparison site</button>
+        <dl><div><dt>Ground elevation</dt><dd id="elevation"></dd></div><div><dt>Atlantic shore distance</dt><dd id="shore-distance"></dd></div><div><dt>Coordinates</dt><dd id="coords"></dd></div></dl>
       </section>
-      <section class="card seasonal">
+      <section class="card seasonal" id="historical-chart">
         <h2>Through the year</h2>
         <p id="chart-year"></p>
         <canvas id="chart" width="600" height="216" role="img"></canvas>
@@ -48,7 +123,24 @@
       </section>
     </aside>
   </div>
-  <footer>Weather data from the <a href="https://open-meteo.com/">Open-Meteo</a> historical archive · Daily averages in UTC</footer>
+  <section class="card site-comparison" id="site-comparison" aria-labelledby="comparison-title" hidden>
+    <div class="card-top"><h2 id="comparison-title">Site comparison</h2><button type="button" class="clear-pin" id="clear-comparison">Clear comparison</button></div>
+    <p>Both sites use the same turbine size, sale price, and 2020–2024 wind archive.</p>
+    <div class="comparison-table">
+      <table>
+        <thead><tr><th scope="col">Metric</th><th scope="col" id="saved-site"></th><th scope="col" id="current-site"></th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Ground elevation</th><td id="saved-elevation"></td><td id="current-elevation"></td></tr>
+          <tr><th scope="row">Atlantic shore distance</th><td id="saved-shore"></td><td id="current-shore"></td></tr>
+          <tr><th scope="row">Average wind</th><td id="saved-wind"></td><td id="current-wind"></td></tr>
+          <tr><th scope="row">Annual generation</th><td id="saved-energy"></td><td id="current-energy"></td></tr>
+          <tr><th scope="row">Gross annual revenue</th><td id="saved-revenue"></td><td id="current-revenue"></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p id="comparison-result" role="status"></p>
+  </section>
+  <footer>Weather data from the <a href="https://open-meteo.com/">Open-Meteo</a> historical archive · Daily averages in UTC · <a href="https://www.census.gov/geographies/mapping-files/2025/geo/carto-boundary-file.html">State boundary from the U.S. Census Bureau</a> · <a href="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer">Pin elevation from USGS 3DEP</a></footer>
 </main>
 </body>
 </html>
