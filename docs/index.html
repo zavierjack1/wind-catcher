@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore five years of historic winds across New Jersey.">
+<title>Wind Catcher · New Jersey wind atlas</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="weather.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="brand"><span class="pinwheel" aria-hidden="true">✿</span> Wind Catcher</div><span>New Jersey wind atlas</span></header>
+<main>
+  <section class="intro">
+    <div class="tag"><span></span> HISTORICAL WIND EXPLORER</div>
+    <h1>Catch the <em>wind.</em></h1>
+    <p>Pick a spot in New Jersey and see how the wind changes from one day to the next.</p>
+  </section>
+  <div class="dashboard">
+    <section class="card map-card" aria-labelledby="map-title">
+      <div class="card-top"><div><h2 id="map-title">Wind map</h2><p>Daily average at 100 m above ground</p></div><span class="pill" id="count"></span></div>
+      <div class="map" id="map" role="group" aria-label="Sample locations plotted by latitude and longitude">
+        <span class="north" aria-hidden="true">↑<br>N</span><span class="region" aria-hidden="true">NEW<br>JERSEY</span>
+        <div class="legend"><span>0</span><i></i><span>12+ m/s</span></div>
+      </div>
+      <div class="timeline">
+        <div class="timeline-head"><label for="timeline">Explore by date</label><input aria-label="Choose a date" type="date" id="date"></div>
+        <input type="range" id="timeline" aria-label="Explore by date">
+        <div class="range-labels" id="range-labels"></div>
+      </div>
+    </section>
+    <aside class="side">
+      <section class="card details">
+        <div class="card-top"><h2>Selected spot</h2><span class="spot-icon" aria-hidden="true">◎</span></div>
+        <label class="visually-hidden" for="location">Sample location</label>
+        <select id="location"></select>
+        <div class="reading"><strong id="speed">—</strong> <span>m/s</span></div>
+        <p id="reading-date"></p>
+        <dl><div><dt>Elevation</dt><dd id="elevation"></dd></div><div><dt>Coordinates</dt><dd id="coords"></dd></div></dl>
+      </section>
+      <section class="card seasonal">
+        <h2>Through the year</h2>
+        <p id="chart-year"></p>
+        <canvas id="chart" width="600" height="216" role="img"></canvas>
+        <div class="months"><span>Jan</span><span>Apr</span><span>Jul</span><span>Oct</span><span>Dec</span></div>
+        <p id="season-summary"></p>
+      </section>
+    </aside>
+  </div>
+  <footer>Weather data from the <a href="https://open-meteo.com/">Open-Meteo</a> historical archive · Daily averages in UTC</footer>
+</main>
+</body>
+</html>

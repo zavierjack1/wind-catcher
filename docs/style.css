@@ -1,0 +1,50 @@
+:root{font-family:system-ui,sans-serif;color:#202d29;background:#f5f7ed;--green:#21684d;--muted:#53655c;--line:#dbe5d6;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0}
+header{min-height:64px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:10px max(5vw,20px);color:var(--muted);font-size:.875rem}
+.brand{color:#202d29;font-weight:800;font-size:1.05rem;display:flex;align-items:center;gap:10px}
+.pinwheel{display:grid;place-items:center;border-radius:12px;background:#d7eacb;color:var(--green);width:36px;height:36px;font-size:1.55rem}
+main{max-width:1160px;margin:auto;padding:46px 24px 20px}
+.tag{font-size:.78rem;letter-spacing:.12em;font-weight:800;color:var(--green);display:flex;align-items:center;gap:8px}
+.tag span{width:8px;height:8px;border-radius:100%;background:#3d9a67}
+h1,h2,p{margin:0}
+h1{font:normal clamp(3.6rem,8vw,6.5rem)/.98 Georgia,serif;letter-spacing:-.08em;margin:13px 0}
+h1 em{color:var(--green);font-weight:normal}
+.intro p{color:var(--muted);max-width:520px;line-height:1.55}
+.dashboard{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(275px,1fr);gap:18px;margin-top:30px}
+.side{display:grid;gap:18px;align-content:start}
+.card{border:1px solid var(--line);background:#fffef9;border-radius:23px;overflow:hidden;box-shadow:0 3px 0 #223f2510}
+.card-top,.timeline-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.map-card .card-top,.details,.seasonal,.timeline{padding:18px 22px}
+h2{font-size:1.18rem;letter-spacing:-.035em}
+.card p{color:var(--muted);font-size:.9rem;margin-top:5px}
+.pill,.spot-icon{background:#e4efdb;color:var(--green);padding:6px 10px;border-radius:20px;white-space:nowrap;font-size:.8rem;font-weight:700}
+.map{position:relative;isolation:isolate;height:385px;overflow:hidden;background-color:#dcebd7;background-image:linear-gradient(#46746019 1px,transparent 1px),linear-gradient(90deg,#46746019 1px,transparent 1px),radial-gradient(ellipse at 60% 35%,#f1f5db,#d5e8d5 65%,#b9dcd4);background-size:32px 32px,32px 32px,100% 100%;border-block:1px solid var(--line)}
+.region{position:absolute;top:20px;left:20px;letter-spacing:.21em;font-size:.8rem;font-weight:800;color:#446454;line-height:1.6}
+.north{position:absolute;right:20px;top:16px;text-align:center;color:#446454;font-weight:700}
+.point{position:absolute;width:24px;height:24px;display:grid;place-items:center;transform:translate(-50%,-50%);background:transparent;border:0;padding:0;cursor:pointer;border-radius:50%}
+.point::before{content:'';width:9px;height:9px;border:1px solid #234e3b;border-radius:50%;background:var(--dot);box-shadow:0 1px 2px #25483f35}
+.point:hover,.point[aria-pressed=true]{z-index:2;background:#ffffffa8;outline:2px solid #24523f}
+.point:focus-visible{z-index:3;outline:3px solid #193e32}
+.legend{position:absolute;bottom:12px;right:12px;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:#fffef1;font-size:.75rem;color:#375448;pointer-events:none}
+.legend i{width:65px;height:7px;border-radius:8px;background:linear-gradient(90deg,#e5f4c2,#157051)}
+label{font-weight:700;font-size:.875rem}
+input,select{font:inherit;color:inherit;accent-color:var(--green)}
+input[type=date],select{border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:#f8faf3}
+input[type=range]{width:100%;margin:12px 0 3px;cursor:pointer}
+.range-labels,.months{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem}
+select{width:100%;margin-top:12px}
+.reading{margin-top:12px;color:var(--green)}
+.reading strong{font:normal 3.65rem/1 Georgia,serif;letter-spacing:-.07em}
+.reading span{font-weight:700}
+dl{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:7px;font-size:.9rem}
+dl div{display:flex;justify-content:space-between;gap:5px}
+dt{color:var(--muted)}
+dd{margin:0;font-weight:650;text-align:right}
+canvas{display:block;width:100%;height:auto;margin-top:12px}
+#season-summary{margin-top:10px}
+footer{margin-top:18px;color:var(--muted);font-size:.82rem}
+a{color:var(--green)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:720px){main{padding:30px 15px 20px}.dashboard{grid-template-columns:1fr}.map{height:340px}}
+@media(prefers-reduced-motion:no-preference){.point::before{transition:background .15s}}

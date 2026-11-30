@@ -1,0 +1,15 @@
+# Local Python environment and bytecode
+/venv/
+/.venv/
+__pycache__/
+*.py[cod]
+/get-pip.py
+
+# Local weather exports and request cache
+/nj_weather_data*.csv
+/.cache.sqlite*
+
+# Local configuration and OS metadata
+.env
+.env.*
+.DS_Store
