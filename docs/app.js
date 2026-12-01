@@ -16,7 +16,57 @@ const firstDate = dates[0];
 const lastDate = dates.at(-1);
 const boundary = window.newJerseyBoundary;
 const atlanticShore = boundary[0].slice(...window.atlanticShoreRange);
-const generationFactor = element("generation-factor");
+const factorDefinitions = {
+    elevation: { label: "Ground elevation", unit: "m", step: 100, coordinate: 2 },
+    shore: { label: "Atlantic shore distance", unit: "km", step: 30 },
+    latitude: { label: "Latitude", unit: "°N", step: 0.5, coordinate: 0 },
+    longitude: { label: "Longitude", unit: "°W", step: 0.5, coordinate: 1 },
+    relativeElevation: { label: "Relative elevation", unit: "m", step: 20 },
+    landCover: { label: "Land cover", unit: "%", step: 20 },
+};
+const factorInputs = [...element("generation-model-inputs").querySelectorAll("input")];
+const factorKeys = ["latitude", "longitude", "elevation", "shore", "relativeElevation", "landCover"];
+const landCoverClass = element("land-cover-class");
+let generationFactor = "elevation";
+let displayedFactorMask;
+let displayedFactorButtons = [];
+
+function drawFactorRanking() {
+    const mask = factorInputs.reduce((sum, input) => sum + (input.checked ? Number(input.value) : 0), 0);
+    const { correlation, mae, ranking } = window.windGenerationFactorComparisons[mask];
+    const active = factorKeys.filter((_, index) => mask & (1 << index));
+    if (!active.includes(generationFactor)) generationFactor = ranking[0]?.factor ?? active[0];
+    for (const input of factorInputs) input.disabled = input.checked && active.length === 1;
+
+    if (mask === displayedFactorMask) {
+        for (const { factor, button } of displayedFactorButtons) {
+            button.setAttribute("aria-pressed", factor === generationFactor);
+        }
+        return;
+    }
+    displayedFactorMask = mask;
+    element("generation-model-results").textContent =
+        `Held-out rank correlation: ${correlation.toFixed(3)} · Average generation error: ${wholeNumber.format(mae)} MWh/year (3 MW baseline)`;
+    element("generation-ranking-caption").hidden = !ranking.length;
+    const factors = ranking.length ? ranking : [{ factor: active[0] }];
+    displayedFactorButtons = factors.map(({ factor, impact }) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "data-action";
+        button.textContent = factorDefinitions[factor].label;
+        if (impact !== undefined) button.textContent += ` · ${impact >= 0 ? "+" : "−"}${Math.abs(impact).toFixed(3)}`;
+        button.setAttribute("aria-pressed", factor === generationFactor);
+        button.addEventListener("click", () => {
+            generationFactor = factor;
+            drawGenerationChart(energyYear.value);
+        });
+        item.append(button);
+        return { factor, button, item };
+    });
+    element("generation-factor-ranking").replaceChildren(...displayedFactorButtons.map(({ item }) => item));
+}
+
 
 function distanceToShore([latitude, longitude]) {
     const scale = Math.cos(latitude * Math.PI / 180);
@@ -363,13 +413,21 @@ function percentileLabel(rank) {
 
 function drawGenerationChart(year) {
     const stats = annualSiteStats.get(year);
-    const useShore = generationFactor.value === "shore";
-    const factorLabel = useShore ? "Atlantic shore distance" : "Ground elevation";
-    const unit = useShore ? "km" : "m";
-    const formatFactor = value => useShore ? shoreLabel(value) : `${value} m`;
-    element("generation-axis").textContent = `${factorLabel} (${unit})`;
-    const points = locations.flatMap(([, , elevation], index) => {
-        const factor = useShore ? shoreDistances[index] : elevation;
+    drawFactorRanking();
+    const { label: factorLabel, unit, step, coordinate } = factorDefinitions[generationFactor];
+    const usesLandCover = generationFactor === "landCover";
+    element("land-cover-chart-controls").hidden = !usesLandCover;
+    const label = usesLandCover ? landCoverClass.selectedOptions[0].textContent + " within 5 km" : factorLabel;
+    const formatFactor = value => `${Number(value.toFixed(3))} ${unit}`;
+    element("generation-axis").textContent = `${label} (${unit})`;
+    const points = locations.flatMap((location, index) => {
+        const geography = window.windSiteGeography[index];
+        const values = {
+            shore: shoreDistances[index],
+            relativeElevation: geography.relative_elevation,
+            landCover: geography.land_cover[landCoverClass.value],
+        };
+        const factor = values[generationFactor] ?? (coordinate === 1 ? -location[coordinate] : location[coordinate]);
         return Number.isFinite(factor) && stats[index]
             ? [{ index, factor, energy: stats[index].fullLoadHours * scenario.ratedPower }]
             : [];
@@ -378,10 +436,9 @@ function drawGenerationChart(year) {
     const right = 441;
     const top = 14;
     const bottom = 211;
-    const minimumFactor = Math.min(0, ...points.map(point => point.factor));
-    const factorStep = useShore ? 30 : 100;
-    const factorStart = Math.floor(minimumFactor / factorStep) * factorStep;
-    const factorEnd = Math.max(factorStep, Math.ceil(Math.max(0, ...points.map(point => point.factor)) / factorStep) * factorStep);
+    const factorValues = points.map(point => point.factor);
+    const factorStart = Math.floor(Math.min(...factorValues) / step) * step;
+    const factorEnd = Math.max(factorStart + step, Math.ceil(Math.max(...factorValues) / step) * step);
     const maxEnergy = Math.max(1, ...points.map(point => point.energy));
     const magnitude = 10 ** Math.floor(Math.log10(maxEnergy / 4));
     const energyStep = Math.ceil(maxEnergy / (4 * magnitude)) * magnitude;
@@ -401,7 +458,7 @@ function drawGenerationChart(year) {
         grid.push(svg("line", { x1: left, x2: right, y1: row, y2: row }));
         grid.push(svg("text", { x: left - 8, y: row, "text-anchor": "end", "dominant-baseline": "middle" }, wholeNumber.format(energy)));
     }
-    for (let factor = factorStart; factor <= factorEnd; factor += factorStep) {
+    for (let factor = factorStart; factor <= factorEnd; factor += step) {
         const column = x(factor);
         grid.push(svg("line", { x1: column, x2: column, y1: top, y2: bottom }));
         grid.push(svg("text", { x: column, y: bottom + 20, "text-anchor": "middle" }, factor));
@@ -423,7 +480,7 @@ function drawGenerationChart(year) {
     }));
     element("elevation-chart-period").textContent = `${year} · ${scenario.ratedPower} MW example turbine · One dot per site`;
     element("elevation-chart-selection").textContent = selected
-        ? `Spot ${spot + 1} · ${formatFactor(selected.factor)} ${useShore ? "from the Atlantic shore" : "elevation"} · ~${wholeNumber.format(selected.energy)} MWh/year`
+        ? `Spot ${spot + 1} · ${label}: ${formatFactor(selected.factor)} · ~${wholeNumber.format(selected.energy)} MWh/year`
         : `Spot ${spot + 1} has no estimate for ${year}.`;
 }
 
@@ -607,6 +664,7 @@ element("clear-comparison").addEventListener("click", () => {
 });
 mapView.addEventListener("change", render);
 energyYear.addEventListener("change", render);
-generationFactor.addEventListener("change", render);
+for (const input of factorInputs) input.addEventListener("change", render);
+landCoverClass.addEventListener("change", render);
 if (mapView.value === "prediction" && recommendations.length) selectPin(recommendations[0].pin);
 else render();

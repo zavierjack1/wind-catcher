@@ -109,7 +109,15 @@ def example_annual_generation(values):
     return mean(fractions) * len(values) * 24 * 3
 
 
-def run_shore_benchmark(locations, folds):
+def load_site_geography(locations):
+    path = Path(__file__).resolve().parent / "docs" / "site-geography.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if [site["location"] for site in data] != [point[:2] for point in locations]:
+        raise ValueError("Site geography must match the wind archive coordinates and order.")
+    return data
+
+
+def run_shore_benchmark(locations, folds, geography):
     shore = atlantic_shore()
     with_distance = [[*site, distance_to_shore(*site[:2], shore)] for site in locations]
     _, annual_readings = load_annual_readings()
@@ -121,9 +129,13 @@ def run_shore_benchmark(locations, folds):
         "Coordinates, elevation and shore": with_distance,
     }
 
+    # Leave open land as the reference category because all cover shares sum to 100%.
+    land_classes = ("water", "forest", "developed", "wetland")
+    rows = [[*site, geo["relative_elevation"], *(geo["land_cover"][name] for name in land_classes)]
+            for site, geo in zip(with_distance, geography)]
     print("\nGeography-only benchmark · annual generation (3 MW scenario)")
     print(f"{'Features':34} {'Spearman rank correlation':>25} {'MAE (MWh/yr)':>14}")
-    for name, features in models.items():
+    def evaluate(features):
         errors = []
         correlations = []
         for train, test in folds:
@@ -135,7 +147,36 @@ def run_shore_benchmark(locations, folds):
                 )
                 errors.extend(abs(a - p) for a, p in zip(actual, predicted))
                 correlations.append(rank_correlation(actual, predicted))
-        print(f"{name:34} {mean(correlations):25.3f} {mean(errors):14.1f}")
+        return mean(correlations), mean(errors)
+
+    for name, features in models.items():
+        correlation, error = evaluate(features)
+        print(f"{name:34} {correlation:25.3f} {error:14.1f}")
+
+    factors = ("latitude", "longitude", "elevation", "shore", "relativeElevation", "landCover")
+    columns = ((0,), (1,), (2,), (3,), (4,), (5, 6, 7, 8))
+    comparisons = {}
+    for mask in range(1, 1 << len(factors)):
+        included = [i for i in range(len(factors)) if mask & (1 << i)]
+        features = [[row[column] for i in included for column in columns[i]] for row in rows]
+        correlation, error = evaluate(features)
+        ranking = [
+            {"factor": factors[i], "impact": round(correlation - comparisons[mask ^ (1 << i)]["correlation"], 4)}
+            for i in included if mask ^ (1 << i)
+        ]
+        ranking.sort(key=lambda item: item["impact"], reverse=True)
+        comparisons[mask] = {"correlation": correlation, "mae": error, "ranking": ranking}
+
+    print("\nAdded factors · held-out Spearman / MAE (MWh/yr)")
+    for mask, label in [(15, "Original four inputs"), (31, "Plus relative elevation"),
+                        (47, "Plus land cover"), (63, "Plus both")]:
+        result = comparisons[mask]
+        print(f"{label:26} {result['correlation']:.3f} / {result['mae']:.1f}")
+
+    print("\nFactor ranking · change in held-out Spearman from including each factor")
+    for item in comparisons[63]["ranking"]:
+        print(f"{item['factor']:20} {item['impact']:+.4f}")
+    return comparisons
 
 
 def main():
@@ -176,11 +217,16 @@ def main():
     for name in models:
         print(f"{name:34} {mean(correlations[name]):25.3f} {mean(errors[name]):10.1f}")
 
-    run_shore_benchmark(locations, folds)
+    geography = load_site_geography(locations)
+    comparisons = run_shore_benchmark(locations, folds, geography)
 
     if args.export:
         path = Path(__file__).resolve().parent / "docs" / "energy-predictions.js"
         path.write_text("window.windEnergyPredictions = " + json.dumps(predictions) + ";\n", encoding="utf-8")
+        path.with_name("generation-factor-ranking.js").write_text(
+            "window.windGenerationFactorComparisons = " + json.dumps(comparisons) + ";\n"
+            "window.windSiteGeography = " + json.dumps(geography) + ";\n", encoding="utf-8"
+        )
 
 
 if __name__ == "__main__":

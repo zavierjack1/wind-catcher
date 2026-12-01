@@ -64,6 +64,21 @@
     <h2 id="geography-title">What elevation and shore distance tell us</h2>
     <p>In New Jersey, sites closer to the outer Atlantic shore tended to have higher estimated generation. The five-year rank correlation between shore distance and generation was −0.69. Ground elevation was also negatively associated with generation (−0.49), with substantial variation among sites. The atlas measures distance to the Census boundary segment from Cape May to Sandy Hook.</p>
     <p>We also tested ordinary least squares linear regression, a supervised model that fits coefficients to geographic features. This separate benchmark checks how well geography alone ranks new sites. For each year, we held out one of four regions defined by the median latitude and longitude. The coordinates-and-elevation model reached a mean rank correlation of 0.780 on the wind-energy potential score, which is the mean of cubed daily wind speeds. An inverse-distance baseline reached 0.417. Compared with coordinates alone, adding elevation improved rank correlation from 0.696 to 0.780 while increasing mean absolute score error from 28.2 to 29.7 points. The score is a relative measure of wind potential.</p>
+    <h3 id="factor-ranking">How we ranked geographic factors</h3>
+    <p>We predicted annual generation for the example 3 MW turbine with a linear model. The starting inputs are latitude, longitude, ground elevation, and shore distance. For each selected factor, we refit the chosen model without it and repeated the same four geographic holdouts for each of the five years. The atlas ranks factors by the drop in mean Spearman rank correlation when each factor is removed. Positive values mean the factor helped the model order sites. The ranking is for New Jersey across 2020–2024. The atlas lets you select any of the 63 nonempty combinations of the six input groups and compare models fit and tested on the same splits. The chart below it shows the selected year’s individual sites.</p>
+    <h3>Relative elevation and land cover</h3>
+    <p>Relative elevation is the terrain elevation at a site minus the mean terrain elevation within 5 km, based on the bundled USGS 3DEP grid. Positive values indicate a site higher than its surroundings. Land cover is the percentage of 2020 USGS Annual NLCD cells within 5 km classified as open water, forest, developed land, wetland, or open land. The regional raster was sampled by nearest neighbor at about 170–220 m spacing from the 30 m source. The regression uses four shares and treats open land as the reference because all five shares sum to 100%. <a href="https://www.usgs.gov/data/annual-national-land-cover-database-nlcd-collection-1-products">USGS Annual NLCD data</a> · <a href="site-geography.json">Site-level model inputs</a></p>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">Additional inputs</th><th scope="col">Held-out rank correlation</th><th scope="col">Generation MAE (MWh/year)</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Original four inputs</th><td>0.788</td><td>438</td></tr>
+        <tr><th scope="row">Relative elevation</th><td>0.802</td><td>438</td></tr>
+        <tr><th scope="row">Land cover</th><td>0.718</td><td>359</td></tr>
+        <tr><th scope="row">Relative elevation and land cover</th><td>0.784</td><td>341</td></tr>
+      </tbody>
+    </table></div>
+    <p>Relative elevation alone gave a small boost to site ranking. Adding both factors reduced generation error by about 22%, with a small drop in rank correlation. The four original inputs are selected when the atlas opens so you can see how the results change as you add each new factor.</p>
+    <p>These comparisons measure predictive value alongside the other inputs. Nearby wind histories still drive the five recommended sites.</p>
     <p>When the target was annual generation, adding shore distance to coordinates and elevation moved rank correlation from 0.782 to 0.788, while error rose from 424 to 438 MWh/year. Those results support displaying elevation and shore distance as context. The gold-star recommendations use the nearby wind histories.</p>
   </section>
 

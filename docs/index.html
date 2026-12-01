@@ -13,6 +13,7 @@
 <script defer src="turbine-model.js"></script>
 <script defer src="new-jersey-elevation.js"></script>
 <script defer src="site-recommendations.js"></script>
+<script defer src="generation-factor-ranking.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -59,10 +60,31 @@
       </div>
       <div class="view-controls" id="annual-controls" hidden><label for="energy-year">Year</label><select id="energy-year"></select></div>
       <section class="elevation-chart" id="elevation-chart-panel" aria-labelledby="elevation-chart-title" hidden>
-        <h2 id="elevation-chart-title">Annual generation by…</h2>
-        <label class="chart-factor" for="generation-factor">Choose a factor
-          <select id="generation-factor"><option value="elevation">Ground elevation</option><option value="shore">Atlantic shore distance</option></select>
-        </label>
+        <h2 id="elevation-chart-title">What predicts annual generation?</h2>
+        <p>Choose which inputs the New Jersey model uses. Each combination is tested on the same held-out regions from 2020–2024.</p>
+        <fieldset class="factor-inputs" id="generation-model-inputs">
+          <legend>Model inputs</legend>
+          <label><input type="checkbox" value="1" checked> Latitude</label>
+          <label><input type="checkbox" value="2" checked> Longitude</label>
+          <label><input type="checkbox" value="4" checked> Ground elevation</label>
+          <label><input type="checkbox" value="8" checked> Atlantic shore distance</label>
+          <label><input type="checkbox" value="16"> Relative elevation (5 km)</label>
+          <label><input type="checkbox" value="32"> Land cover (5 km)</label>
+        </fieldset>
+        <p id="generation-model-results" aria-live="polite"></p>
+        <p id="generation-ranking-caption">Each number below is the change in rank correlation from including that input alongside the other checked inputs. Select a factor to see its scatter plot.</p>
+        <ol id="generation-factor-ranking" class="factor-ranking"></ol>
+        <p>Sites closer to the Atlantic shore generally had higher estimated generation (−0.69 rank correlation). Try turning latitude off to see how well the remaining inputs perform. <a href="methodology.html#factor-ranking">How the factors were ranked</a></p>
+        <div class="view-controls" id="land-cover-chart-controls" hidden>
+          <label for="land-cover-class">Land cover to chart</label>
+          <select id="land-cover-class">
+            <option value="water">Open water</option>
+            <option value="forest">Forest</option>
+            <option value="developed">Developed land</option>
+            <option value="wetland">Wetland</option>
+            <option value="open">Open land</option>
+          </select>
+        </div>
         <p id="elevation-chart-period"></p>
         <svg id="elevation-chart" viewBox="0 0 460 260" role="img" aria-labelledby="elevation-chart-title" aria-describedby="elevation-chart-period elevation-chart-selection">
           <g id="elevation-chart-grid" aria-hidden="true"></g>

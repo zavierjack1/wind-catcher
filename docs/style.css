@@ -142,3 +142,9 @@ a{color:var(--green)}
 .methodology pre code{overflow-wrap:normal}
 .methodology .table-scroll{overflow-x:auto;margin:12px 0}
 @media(max-width:520px){.methodology section{padding:16px}}
+.factor-ranking{padding-left:1.5rem;margin:12px 0}
+.factor-ranking li{margin-block:5px}
+.factor-ranking button[aria-pressed=true]{background:#e4efdb;border-color:var(--green)}
+.factor-inputs{display:flex;flex-wrap:wrap;gap:6px 14px;margin:12px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.factor-inputs legend{font-size:.875rem;font-weight:700}
+#generation-model-results{font-weight:700;color:var(--green)}
