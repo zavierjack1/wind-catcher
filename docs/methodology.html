@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Data, spatial prediction methods, and validation for Wind Catcher’s New Jersey turbine-site recommendations.">
+<title>Methodology · Wind Catcher</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="weather.js"></script>
+<script defer src="wind-download.js"></script>
+</head>
+<body>
+<header><div class="brand"><span class="pinwheel" aria-hidden="true">✿</span> Wind Catcher</div><a href="index.html">Back to atlas</a></header>
+<main class="methodology">
+  <h1>Methodology</h1>
+  <p>Wind Catcher screens New Jersey locations for wind-energy potential. It uses machine learning to predict daily wind at unsampled locations, estimates generation for an example turbine, and recommends places to investigate further.</p>
+  <div class="data-actions"><button class="data-action" type="button" data-wind-download>Download raw model data (CSV)</button></div>
+  <nav aria-label="Methodology sections"><ul>
+    <li><a href="#data">Data</a></li><li><a href="#predictions">Machine learning</a></li><li><a href="#validation">Validation</a></li><li><a href="#geography">Geographic factors</a></li><li><a href="#reproduce">Reproduce the results</a></li><li><a href="#conclusion">Conclusion</a></li>
+  </ul></nav>
+
+  <section class="card" id="data" aria-labelledby="data-title">
+    <h2 id="data-title">Data</h2>
+    <p>The CSV contains the exact daily wind inputs bundled with the atlas. There are 84 sites, 1,827 dates, and 153,468 site-day records from January 1, 2020 through December 31, 2024. The original pipeline fetched hourly wind at 100 m above ground from Open-Meteo, averaged it by UTC day, converted it from km/h to m/s, and rounded it to two decimals. The CSV is the daily model input. The original hourly API responses are outside this export. <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo Historical Weather API</a></p>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">Column</th><th scope="col">Meaning</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>date_utc</code></th><td>UTC calendar day in YYYY-MM-DD format</td></tr>
+        <tr><th scope="row"><code>site_id</code></th><td>Spot number in the atlas, 1–84</td></tr>
+        <tr><th scope="row"><code>latitude</code>, <code>longitude</code></th><td>Coordinates in decimal degrees</td></tr>
+        <tr><th scope="row"><code>ground_elevation_m</code></th><td>Elevation at the archive location in meters above sea level</td></tr>
+        <tr><th scope="row"><code>wind_height_m</code></th><td>Height of the wind estimate above ground, 100 m</td></tr>
+        <tr><th scope="row"><code>daily_mean_wind_speed_m_s</code></th><td>Daily mean wind speed in meters per second</td></tr>
+      </tbody>
+    </table></div>
+    <p>The state boundary comes from the Census Bureau. Custom pin elevations use an approximately 1 km grid from USGS 3DEP. Those layers provide map boundaries and site context. <a href="https://www.census.gov/geographies/mapping-files/2025/geo/carto-boundary-file.html">Census boundary data</a> · <a href="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer">USGS 3DEP terrain</a></p>
+  </section>
+
+  <section class="card" id="predictions" aria-labelledby="predictions-title">
+    <h2 id="predictions-title">Machine learning for site recommendations</h2>
+    <h3>Predict wind with distance-weighted k-nearest neighbors</h3>
+    <p>The model behind the five gold stars is distance-weighted k-nearest neighbors (k-NN), a supervised, nonparametric regression method. The archived wind speeds are the known outcomes. For each candidate location, the model uses the four nearest archive sites as its examples, with the same neighbors for every day. We estimate daily wind as the weighted mean of those sites’ wind speeds on that date. Distances use latitude and longitude, with longitude scaled by the cosine of the target latitude. Each weight is <code>1 / distance²</code>, so a site half as far away has four times the influence.</p>
+    <h3>Estimate annual generation and revenue</h3>
+    <p>A fixed engineering formula converts the model’s wind predictions into electricity estimates. The example turbine generates zero power below 3 m/s and at or above 25 m/s. Between 3 and 12 m/s it produces a fraction of rated power given by <code>(speed³ − 3³) / (12³ − 3³)</code>. From 12 up to 25 m/s it runs at rated power. Multiply the estimated daily power in MW by 24 hours, sum by year, then average the five annual totals.</p>
+    <p>The default scenario uses a 3 MW turbine and a sale price of $50/MWh. Gross revenue is annual MWh multiplied by the sale price, before costs and losses. Changing turbine size scales the same example curve. The use of daily mean wind smooths out hourly changes and makes generation approximate.</p>
+    <h3>Choose the five gold stars</h3>
+    <p>We scored 2,174 unsampled points on a roughly 3 km grid inside the New Jersey boundary. Each was at least 3 km from an archive site. We sorted candidates by estimated average annual generation, then took the highest-ranked sites subject to at least 12 km between recommendations. The shortlist screens wind potential. A feasibility study would also need site measurements, land and permitting information, and grid access.</p>
+  </section>
+
+  <section class="card" id="validation" aria-labelledby="validation-title">
+    <h2 id="validation-title">Did the predictions improve?</h2>
+    <p>We held out each of the 84 sites and predicted it from the remaining sites. The baseline used only the nearest site. Both methods used the same five years and turbine curve. We measured mean absolute error (MAE) against wind and generation calculated from the held-out site’s own archive values.</p>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">Method</th><th scope="col">Mean wind MAE</th><th scope="col">Annual generation MAE</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Closest site alone</th><td>0.17 m/s</td><td>326 MWh/year</td></tr>
+        <tr><th scope="row">Four distance-weighted sites</th><td><strong>0.14 m/s</strong></td><td><strong>278 MWh/year</strong></td></tr>
+      </tbody>
+    </table></div>
+    <p>Using four sites lowered annual generation error by about 15%. This test checks whether the model can estimate conditions at unseen locations during the same period. The reference values come from archived weather and the example turbine curve. A future-year forecast or a comparison with metered turbine output would require a different validation dataset.</p>
+  </section>
+
+  <section class="card" id="geography" aria-labelledby="geography-title">
+    <h2 id="geography-title">What elevation and shore distance tell us</h2>
+    <p>In New Jersey, sites closer to the outer Atlantic shore tended to have higher estimated generation. The five-year rank correlation between shore distance and generation was −0.69. Ground elevation was also negatively associated with generation (−0.49), with substantial variation among sites. The atlas measures distance to the Census boundary segment from Cape May to Sandy Hook.</p>
+    <p>We also tested ordinary least squares linear regression, a supervised model that fits coefficients to geographic features. This separate benchmark checks how well geography alone ranks new sites. For each year, we held out one of four regions defined by the median latitude and longitude. The coordinates-and-elevation model reached a mean rank correlation of 0.780 on the wind-energy potential score, which is the mean of cubed daily wind speeds. An inverse-distance baseline reached 0.417. Compared with coordinates alone, adding elevation improved rank correlation from 0.696 to 0.780 while increasing mean absolute score error from 28.2 to 29.7 points. The score is a relative measure of wind potential.</p>
+    <p>When the target was annual generation, adding shore distance to coordinates and elevation moved rank correlation from 0.782 to 0.788, while error rose from 424 to 438 MWh/year. Those results support displaying elevation and shore distance as context. The gold-star recommendations use the nearby wind histories.</p>
+  </section>
+
+  <section class="card" id="reproduce" aria-labelledby="reproduce-title">
+    <h2 id="reproduce-title">Reproduce the results</h2>
+    <p>With the CSV, group rows by site and date, hold out each <code>site_id</code> in turn, and compute the one-neighbor and four-neighbor predictions. Use the turbine curve above and compare each held-out site’s predicted and archive-derived five-year averages. Average the absolute errors across sites.</p>
+    <p>The repository scripts read the same bundled inputs as the CSV. Run these commands from the project root with Node.js and Python 3.9 or newer.</p>
+    <pre><code>node pin_benchmark.js
+python3 energy_benchmark.py
+node recommend_sites.js</code></pre>
+    <p>The first command checks predictions at unsampled sites. The second runs the geographic holdout tests. The third reruns the candidate search and regenerates the gold-star coordinates.</p>
+  </section>
+  <section class="card" id="conclusion" aria-labelledby="conclusion-title">
+    <h2 id="conclusion-title">Conclusion</h2>
+    <p><strong>Wind Catcher helps decide which New Jersey sites are worth investigating for a wind turbine.</strong> We used distance-weighted k-nearest neighbors and five years of Open-Meteo wind data from 84 locations to predict wind at 2,174 new locations. For each new location, we estimated daily wind from the four closest archive sites, applied the same example turbine power curve, and ranked the locations by estimated annual generation. The five gold stars are the resulting shortlist of unsampled sites.</p>
+    <p>When we hid each archive site in turn, using four distance-weighted neighbors reduced average annual generation error from 326 to 278 MWh per year, about a 15% improvement over using the closest site alone. Elevation and shore distance helped describe site differences, while nearby wind histories drove the recommendations.</p>
+    <p>Use the shortlist to decide where to collect better wind measurements and check land access, permitting, and grid connection. The estimates describe generation under historical wind conditions for an example turbine.</p>
+  </section>
+  <footer><a href="index.html">Back to the Wind Catcher atlas</a></footer>
+</main>
+</body>
+</html>

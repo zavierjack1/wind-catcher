@@ -122,3 +122,23 @@ a{color:var(--green)}
 .recommendations button[aria-pressed=true]{border-color:#a85c06;background:#f5dfb9;font-weight:700}
 
 .point[hidden]{display:none}
+
+.data-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.data-action{display:inline-flex;align-items:center;padding:8px 12px;background:#fffef9;color:var(--green);border:1px solid #b9cebb;border-radius:9px;text-decoration:none;font:inherit;font-size:.875rem;font-weight:700;cursor:pointer}
+.data-action:hover{background:#e4efdb}
+.methodology{max-width:860px}
+.methodology h1{font-size:clamp(2.7rem,8vw,4.5rem)}
+.methodology h2{font-size:1.35rem;margin-bottom:12px}
+.methodology h3{font-size:1rem;margin:18px 0 6px}
+.methodology p,.methodology li{line-height:1.55}
+.methodology p+p{margin-top:10px}
+.methodology section{padding:20px 24px;margin-top:18px}
+.methodology nav ul{display:flex;gap:6px 18px;flex-wrap:wrap;padding-left:0;list-style:none;margin:14px 0 0}
+.methodology table{width:100%;border-collapse:collapse;text-align:left;font-size:.9rem}
+.methodology th,.methodology td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.methodology th{color:var(--green)}
+.methodology pre{overflow-x:auto;background:#f5f7ed;padding:12px;border-radius:8px}
+.methodology code{overflow-wrap:anywhere}
+.methodology pre code{overflow-wrap:normal}
+.methodology .table-scroll{overflow-x:auto;margin:12px 0}
+@media(max-width:520px){.methodology section{padding:16px}}

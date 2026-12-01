@@ -7,6 +7,7 @@
 <title>Wind Catcher · New Jersey wind atlas</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="weather.js"></script>
+<script defer src="wind-download.js"></script>
 <script defer src="energy-predictions.js"></script>
 <script defer src="new-jersey.js"></script>
 <script defer src="turbine-model.js"></script>
@@ -21,6 +22,11 @@
     <div class="tag"><span></span> HISTORICAL WIND EXPLORER</div>
     <h1>Catch the <em>wind.</em></h1>
     <p>Explore where a wind turbine could do well in New Jersey. Start with predicted sites between the archive dots, then compare them under the same turbine and sale price.</p>
+    <div class="data-actions">
+      <button class="data-action" type="button" data-wind-download>Download raw model data (CSV)</button>
+      <a class="data-action" href="custom-data.html">Try your own data</a>
+      <a class="data-action" href="methodology.html">Methodology</a>
+    </div>
   </section>
   <div class="dashboard">
     <section class="card map-card" aria-labelledby="map-title">
