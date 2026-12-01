@@ -1,6 +1,6 @@
 # Wind Catcher
 
-Wind Catcher estimates wind and turbine generation at unsampled locations. The New Jersey demo ships with five years of wind data and five recommended sites, so you can see the same results as soon as you open it.
+Wind Catcher estimates wind and turbine generation at unsampled locations. The New Jersey demo ships with five years of wind data and five recommended sites, so you can see the same results as soon as you open it. Change the geographic model inputs in **Model predictions** to update the recommended sites.
 
 ## Run the demo
 
@@ -27,7 +27,7 @@ The custom-data tool searches between your sites and returns up to five candidat
 
 ## How it works
 
-Distance-weighted k-nearest neighbors estimates wind from the four closest sites. An example turbine power curve converts that wind to estimated generation. In the New Jersey holdout test, four neighbors cut annual generation error from **326 to 278 MWh** compared with using the nearest site alone.
+Custom pins use distance-weighted k-nearest neighbors to estimate wind from the four closest sites. The five stars use linear regression with the selected geographic inputs. An example turbine power curve converts that wind to estimated generation. In the New Jersey holdout test, four neighbors cut annual generation error from **326 to 278 MWh** compared with using the nearest site alone.
 
 See the [methodology](docs/methodology.html) for the data sources, assumptions, and validation. To rerun the main benchmarks from the repo root, use the built-in libraries in Node.js and Python 3.9+.
 

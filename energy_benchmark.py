@@ -117,6 +117,21 @@ def load_site_geography(locations):
     return data
 
 
+GEOGRAPHIC_COLUMNS = ((0,), (1,), (2,), (3,), (4,), (5, 6, 7, 8))
+
+
+def geographic_features(sites, geography, shore):
+    # Open land is the reference because the cover shares add to 100%.
+    classes = ("water", "forest", "developed", "wetland")
+    return [[*site, distance_to_shore(*site[:2], shore), geo["relative_elevation"],
+             *(geo["land_cover"][name] for name in classes)] for site, geo in zip(sites, geography)]
+
+
+def select_geographic_features(rows, mask):
+    columns = [column for i, group in enumerate(GEOGRAPHIC_COLUMNS) if mask & (1 << i) for column in group]
+    return [[row[column] for column in columns] for row in rows]
+
+
 def run_shore_benchmark(locations, folds, geography):
     shore = atlantic_shore()
     with_distance = [[*site, distance_to_shore(*site[:2], shore)] for site in locations]
@@ -129,10 +144,7 @@ def run_shore_benchmark(locations, folds, geography):
         "Coordinates, elevation and shore": with_distance,
     }
 
-    # Leave open land as the reference category because all cover shares sum to 100%.
-    land_classes = ("water", "forest", "developed", "wetland")
-    rows = [[*site, geo["relative_elevation"], *(geo["land_cover"][name] for name in land_classes)]
-            for site, geo in zip(with_distance, geography)]
+    rows = geographic_features(locations, geography, shore)
     print("\nGeography-only benchmark · annual generation (3 MW scenario)")
     print(f"{'Features':34} {'Spearman rank correlation':>25} {'MAE (MWh/yr)':>14}")
     def evaluate(features):
@@ -154,11 +166,10 @@ def run_shore_benchmark(locations, folds, geography):
         print(f"{name:34} {correlation:25.3f} {error:14.1f}")
 
     factors = ("latitude", "longitude", "elevation", "shore", "relativeElevation", "landCover")
-    columns = ((0,), (1,), (2,), (3,), (4,), (5, 6, 7, 8))
     comparisons = {}
     for mask in range(1, 1 << len(factors)):
         included = [i for i in range(len(factors)) if mask & (1 << i)]
-        features = [[row[column] for i in included for column in columns[i]] for row in rows]
+        features = select_geographic_features(rows, mask)
         correlation, error = evaluate(features)
         ranking = [
             {"factor": factors[i], "impact": round(correlation - comparisons[mask ^ (1 << i)]["correlation"], 4)}

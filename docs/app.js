@@ -27,13 +27,18 @@ const factorDefinitions = {
 const factorInputs = [...element("generation-model-inputs").querySelectorAll("input")];
 const factorKeys = ["latitude", "longitude", "elevation", "shore", "relativeElevation", "landCover"];
 const landCoverClass = element("land-cover-class");
+const modelComparisons = window.windGenerationFactorComparisons;
 let generationFactor = "elevation";
 let displayedFactorMask;
 let displayedFactorButtons = [];
 
+function selectedModelMask() {
+    return factorInputs.reduce((sum, input) => sum + (input.checked ? Number(input.value) : 0), 0);
+}
+
 function drawFactorRanking() {
-    const mask = factorInputs.reduce((sum, input) => sum + (input.checked ? Number(input.value) : 0), 0);
-    const { correlation, mae, ranking } = window.windGenerationFactorComparisons[mask];
+    const mask = selectedModelMask();
+    const { correlation, mae, ranking } = modelComparisons[mask];
     const active = factorKeys.filter((_, index) => mask & (1 << index));
     if (!active.includes(generationFactor)) generationFactor = ranking[0]?.factor ?? active[0];
     for (const input of factorInputs) input.disabled = input.checked && active.length === 1;
@@ -206,7 +211,7 @@ function siteStats(index) {
 function displaySiteStats(prefix, { period, stats }) {
     const energy = stats ? stats.fullLoadHours * scenario.ratedPower : null;
     if (period) element(`${prefix}-period`).textContent = period;
-    element(`${prefix}-wind`).textContent = stats ? `${stats.wind.toFixed(1)} m/s` : "—";
+    element(`${prefix}-wind`).textContent = Number.isFinite(stats?.wind) ? `${stats.wind.toFixed(1)} m/s` : "—";
     element(`${prefix}-energy`).textContent = stats ? `~${wholeNumber.format(energy)} MWh/yr` : "—";
     element(`${prefix}-revenue`).textContent = stats ? `~${dollars.format(energy * scenario.pricePerMWh)}/yr` : "—";
 }
@@ -319,29 +324,40 @@ const markers = locations.map((location, index) => {
     return button;
 });
 
-const recommendations = window.windSiteRecommendations.map((location, index) => {
-    const pin = { ...estimateAt(...project(location)), rank: index + 1 };
-    const label = `Recommendation ${pin.rank} · ${coordinates(pin.location)}`;
-    const star = document.createElement("button");
-    star.type = "button";
-    star.className = "point recommended";
-    star.title = label;
-    star.setAttribute("aria-label", label);
-    star.style.left = `${pin.x / width * 100}%`;
-    star.style.top = `${pin.y / height * 100}%`;
-    star.addEventListener("click", () => selectPin(pin));
-    mapPlot.append(star);
+let recommendations = [];
+function updateRecommendations() {
+    for (const { star } of recommendations) star.remove();
+    element("recommendation-list").replaceChildren();
+    recommendations = window.windGeographicRecommendations[selectedModelMask()].map(([lat, lon, fullLoadHours], index) => {
+        const location = [lat, lon];
+        const [x, y] = project(location);
+        const pin = {
+            x, y, location, rank: index + 1, neighbors: [],
+            elevation: terrainElevation(location), shore: distanceToShore(location),
+            stats: { fullLoadHours },
+        };
+        const label = `Recommendation ${pin.rank} · ${coordinates(pin.location)}`;
+        const star = document.createElement("button");
+        star.type = "button";
+        star.className = "point recommended";
+        star.title = label;
+        star.setAttribute("aria-label", label);
+        star.style.left = `${pin.x / width * 100}%`;
+        star.style.top = `${pin.y / height * 100}%`;
+        star.addEventListener("click", () => selectPin(pin));
+        mapPlot.append(star);
 
-    const item = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = `Site ${pin.rank}`;
-    button.setAttribute("aria-label", label);
-    button.addEventListener("click", () => selectPin(pin));
-    item.append(button);
-    element("recommendation-list").append(item);
-    return { pin, button, star };
-});
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `Site ${pin.rank}`;
+        button.setAttribute("aria-label", label);
+        button.addEventListener("click", () => selectPin(pin));
+        item.append(button);
+        element("recommendation-list").append(item);
+        return { pin, button, star };
+    });
+}
 
 function drawYear(year, highlightDay) {
     const start = dates.indexOf(`${year}-01-01`);
@@ -502,7 +518,9 @@ function render() {
     const annualMode = energyMode && !predictionMode;
     element("annual-controls").hidden = !annualMode;
     element("elevation-chart-panel").hidden = !annualMode;
+    element("generation-model-controls").hidden = !energyMode;
     if (annualMode) drawGenerationChart(year);
+    else if (predictionMode) drawFactorRanking();
     element("historical-chart").hidden = predictionMode;
     element("standard-reading").hidden = predictionMode;
     element("reading-date").hidden = predictionMode;
@@ -528,7 +546,9 @@ function render() {
         pinMarker.style.left = `${pin.x / width * 100}%`;
         pinMarker.style.top = `${pin.y / height * 100}%`;
         const contributingSites = pin.neighbors.map(({ index }) => index + 1).join(", ");
-        element("pin-neighbors").textContent = `Wind predicted from nearby archive spots ${contributingSites}. Closer spots count more.`;
+        element("pin-neighbors").textContent = recommendation
+            ? "The selected geographic model estimates annual generation directly from the checked inputs."
+            : `Wind predicted from nearby archive spots ${contributingSites}. Closer spots count more.`;
     }
     if (predictionMode && !pin) {
         const historical = longTermHistorical;
@@ -573,7 +593,7 @@ function render() {
         button.classList.toggle("neighbor", Boolean(pin?.neighbors.some(neighbor => neighbor.index === index)));
     });
     displaySiteStats("site", pin
-        ? { stats: pin.stats, period: `${archivePeriod} estimate from nearby sites` }
+        ? { stats: pin.stats, period: `${archivePeriod} ${recommendation ? "geographic model estimate" : "estimate from nearby sites"}` }
         : siteStats(spot));
     renderComparison(predictionMode, pin);
     if (tooltipIndex !== null) showTooltip(tooltipIndex);
@@ -664,7 +684,17 @@ element("clear-comparison").addEventListener("click", () => {
 });
 mapView.addEventListener("change", render);
 energyYear.addEventListener("change", render);
-for (const input of factorInputs) input.addEventListener("change", render);
+for (const input of factorInputs) {
+    input.addEventListener("change", () => {
+        updateRecommendations();
+        if (pinnedSite?.rank) selectPin(recommendations[0].pin);
+        else render();
+    });
+}
+const [defaultModelMask] = Object.entries(modelComparisons).sort(([, a], [, b]) =>
+    b.correlation - a.correlation || a.mae - b.mae)[0];
+for (const input of factorInputs) input.checked = Boolean(Number(defaultModelMask) & Number(input.value));
+updateRecommendations();
 landCoverClass.addEventListener("change", render);
 if (mapView.value === "prediction" && recommendations.length) selectPin(recommendations[0].pin);
 else render();

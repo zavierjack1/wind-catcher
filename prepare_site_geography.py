@@ -78,17 +78,11 @@ def neighborhood(grid, lat, lon):
                 yield value(x, y)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("land_cover_tiff", type=Path, help="Uncompressed regional NLCD 2020 TIFF, WGS84")
-    args = parser.parse_args()
-    land_cover = read_land_cover(args.land_cover_tiff)
-    terrain = read_terrain()
+def summarize_sites(locations, land_cover, terrain):
     west, north, dx, dy, cols, rows, elevation_at = terrain
     results = []
-    classified_coverage = []
     known = set().union(*LAND_GROUPS.values())
-    for lat, lon, _ in read_bundle("weather.js")["locations"]:
+    for lat, lon, *_ in locations:
         x, y = math.floor((lon - west) / dx), math.floor((north - lat) / dy)
         center = elevation_at(x, y) if 0 <= x < cols and 0 <= y < rows else -32768
         elevations = [elevation for elevation in neighborhood(terrain, lat, lon) if elevation != -32768]
@@ -100,17 +94,27 @@ def main():
         if not classified:
             raise ValueError(f"No classified NLCD cells at {lat}, {lon}")
         coverage = classified / sum(counts.values())
-        classified_coverage.append(coverage)
         results.append({
             "location": [lat, lon],
+            "terrain_elevation": center,
             "relative_elevation": round(center - mean(elevations), 3),
             "land_cover": {name: round(100 * sum(counts[code] for code in codes) / classified, 4)
                            for name, codes in LAND_GROUPS.items()},
             "classified_coverage_pct": round(100 * coverage, 2),
         })
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("land_cover_tiff", type=Path, help="Uncompressed regional NLCD 2020 TIFF, WGS84")
+    args = parser.parse_args()
+    land_cover = read_land_cover(args.land_cover_tiff)
+    terrain = read_terrain()
+    results = summarize_sites(read_bundle("weather.js")["locations"], land_cover, terrain)
     output = DOCS / "site-geography.json"
     output.write_text("[\n" + ",\n".join(json.dumps(site) for site in results) + "\n]\n", encoding="utf-8")
-    print(f"Wrote {len(results)} sites; minimum classified NLCD coverage: {min(classified_coverage):.1%}.")
+    print(f"Wrote {len(results)} sites; minimum classified NLCD coverage: {min(site['classified_coverage_pct'] for site in results):.1f}%.")
 
 
 if __name__ == "__main__":
