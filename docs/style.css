@@ -149,3 +149,4 @@ a{color:var(--green)}
 .factor-inputs legend{font-size:.875rem;font-weight:700}
 #generation-model-results{font-weight:700;color:var(--green)}
 .map-card .model-controls{padding:0 22px 10px}
+.year-chart{display:block;width:100%;height:auto;margin-top:12px}

@@ -1,0 +1,304 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { GenerationChart, YearChart } from "./Charts.jsx";
+import {
+    locations, dates, speeds, firstDate, lastDate, formatDate, coordinates, factorDefinitions, factorKeys,
+    comparisons, defaultMask, recommendations, defaultScenario, shoreDistances, shoreLabel, project, width,
+    height, outline, annualSiteStats, annualScores, longTermPrediction, longTermHistorical, longTermSiteStats,
+    archivePeriod, wholeNumber, dollars, elevationLabel, estimateAt, percentileLabel, pinPosition,
+} from "./atlas-model.js";
+
+const page = path => (import.meta.env.DEV ? "/docs/" : "") + path;
+const defaultDay = Math.max(0, dates.indexOf("2024-03-15"));
+
+function formatStats(stats, scenario) {
+    const energy = stats ? stats.fullLoadHours * scenario.ratedPower : null;
+    return {
+        wind: Number.isFinite(stats?.wind) ? `${stats.wind.toFixed(1)} m/s` : "—",
+        energy: energy === null ? "—" : `~${wholeNumber.format(energy)} MWh/yr`,
+        revenue: energy === null ? "—" : `~${dollars.format(energy * scenario.pricePerMWh)}/yr`,
+    };
+}
+
+function Stats({ stats, scenario, elevation }) {
+    const { wind, energy, revenue } = formatStats(stats, scenario);
+    return <>
+        <div><dt>Average wind</dt><dd>{wind}</dd></div>
+        {elevation !== undefined && <div><dt>Ground elevation</dt><dd>{elevation}</dd></div>}
+        <div><dt>Annual generation</dt><dd>{energy}</dd></div>
+        <div><dt>Gross annual revenue</dt><dd>{revenue}</dd></div>
+    </>;
+}
+
+function ModelControls({ mask, model, onChange }) {
+    return <div className="model-controls">
+        <fieldset className="factor-inputs">
+            <legend>Model inputs</legend>
+            {factorKeys.map((factor, index) => {
+                const bit = 1 << index;
+                return <label key={factor}><input type="checkbox" checked={Boolean(mask & bit)} disabled={mask === bit}
+                    onChange={() => onChange(mask ^ bit)} /> {factorDefinitions[factor].label}{bit >= 16 ? " (5 km)" : ""}</label>;
+            })}
+        </fieldset>
+        <p>Starts with the model that ranks held-out sites best. Change any input to compare.</p>
+        <p id="generation-model-results" aria-live="polite">Held-out rank correlation: {model.correlation.toFixed(3)} · Average generation error: {wholeNumber.format(model.mae)} MWh/year (3 MW baseline)</p>
+    </div>;
+}
+
+function WindMap({ mode, readings, spot, pin, sites, selectSpot, selectPin, plot, outlineRef, scenario, readSite }) {
+    const [hover, setHover] = useState(null);
+    const map = useRef(null);
+    const tooltip = useRef(null);
+    const prediction = mode === "prediction";
+    const wind = mode === "wind";
+    useLayoutEffect(() => {
+        if (!hover) return;
+        const bounds = map.current.getBoundingClientRect();
+        const point = hover.button.getBoundingClientRect();
+        const x = (point.left + point.right) / 2 - bounds.left;
+        const y = (point.top + point.bottom) / 2 - bounds.top;
+        const { offsetWidth, offsetHeight } = tooltip.current;
+        const right = bounds.width - offsetWidth - 8;
+        const bottom = bounds.height - offsetHeight - 8;
+        const left = x + 15 <= right ? x + 15 : x - offsetWidth - 15;
+        const top = left < 8 ? (y + 15 <= bottom ? y + 15 : y - offsetHeight - 15) : y - offsetHeight / 2;
+        tooltip.current.style.left = `${Math.max(8, Math.min(right, left))}px`;
+        tooltip.current.style.top = `${Math.max(8, Math.min(bottom, top))}px`;
+    }, [hover]);
+    const highlight = (event, index) => setHover({ index, button: event.currentTarget });
+    const clear = index => setHover(current => current?.index === index ? null : current);
+    const hovered = hover && readSite(hover.index);
+
+    return <div ref={map} className={`map${prediction ? " can-pin" : ""}`} role="group" aria-label="Wind sample locations on a map of New Jersey">
+        <div ref={plot} className="map-plot" style={{ "--map-ratio": width / height }}>
+            <svg id="state-map" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+                <path ref={outlineRef} id="state-outline" d={outline} onClick={event => {
+                    if (!prediction) return;
+                    const bounds = plot.current.getBoundingClientRect();
+                    selectPin(estimateAt((event.clientX - bounds.left) * width / bounds.width,
+                        (event.clientY - bounds.top) * height / bounds.height));
+                    setHover(null);
+                }} />
+            </svg>
+            {pin && !pin.rank && <span className="custom-pin" aria-hidden="true" style={pinPosition(pin.x, pin.y)} />}
+            {locations.map((location, index) => {
+                const value = readings[index];
+                const strength = Math.min(1, value / (wind ? 12 : 100));
+                const label = `Spot ${index + 1} · ${value === null ? "No reading" : wind ? `${Number(value).toFixed(1)} m/s` : percentileLabel(Math.round(value))}`;
+                const neighbor = pin?.neighbors.some(site => site.index === index);
+                return <button key={index} className={`point${neighbor ? " neighbor" : ""}`} type="button"
+                    style={{ ...pinPosition(...project(location)), "--dot": value === null ? "#c3cbc5" : `hsl(${83 + strength * 77} 46% ${88 - strength * 62}%)` }}
+                    aria-label={label} aria-pressed={!pin && spot === index} aria-describedby={hover?.index === index ? "map-tooltip" : undefined}
+                    onClick={() => selectSpot(index)}
+                    onPointerEnter={event => { if (event.pointerType !== "touch") highlight(event, index); }}
+                    onPointerLeave={event => { if (!event.currentTarget.matches(":focus-visible")) clear(index); }}
+                    onFocus={event => { if (event.currentTarget.matches(":focus-visible")) highlight(event, index); }}
+                    onBlur={() => clear(index)} onKeyDown={event => { if (event.key === "Escape") clear(index); }} />;
+            })}
+            {prediction && sites.map(site => <button key={site.rank} type="button" className="point recommended"
+                style={pinPosition(site.x, site.y)} aria-pressed={pin === site} aria-label={`Recommendation ${site.rank} · ${coordinates(site.location)}`}
+                title={`Recommendation ${site.rank} · ${coordinates(site.location)}`} onClick={() => { setHover(null); selectPin(site); }} />)}
+        </div>
+        <span className="north" aria-hidden="true">↑<br />N</span><span className="region" aria-hidden="true">NEW<br />JERSEY</span>
+        <div className="legend"><span>{wind ? "0" : "Lower potential"}</span><i></i><span>{wind ? "12+ m/s" : "Higher potential"}</span></div>
+        {hovered && <div className="map-tooltip" ref={tooltip} id="map-tooltip" role="tooltip">
+            <strong>Spot {hover.index + 1}</strong><p>{hovered.period}</p>
+            <dl><Stats stats={hovered.stats} scenario={scenario} elevation={elevationLabel(locations[hover.index][2])} /></dl>
+            <p>Uses the turbine and price settings below the map.</p>
+        </div>}
+    </div>;
+}
+
+function CoordinatesEntry({ pin, onSubmit }) {
+    const [error, setError] = useState("");
+    return <details className="scenario coordinates-entry">
+        <summary>Enter a location by coordinates</summary>
+        <form key={pin?.location.join(",") ?? ""} onSubmit={event => {
+            event.preventDefault();
+            const values = new FormData(event.currentTarget);
+            setError(onSubmit(Number(values.get("lat")), -Math.abs(Number(values.get("lon")))));
+        }}>
+            <div className="scenario-fields">
+                <label>Latitude (°N)<input name="lat" type="number" step="any" inputMode="decimal" placeholder="40.20" required defaultValue={pin?.location[0].toFixed(5)} /></label>
+                <label>Longitude (°W)<input name="lon" type="number" step="any" inputMode="decimal" placeholder="74.60" required defaultValue={pin ? Math.abs(pin.location[1]).toFixed(5) : undefined} /></label>
+            </div>
+            <button type="submit" className="clear-pin">Estimate at coordinates</button>
+            <p role="status">{error}</p>
+        </form>
+    </details>;
+}
+
+function SampleRank({ spot }) {
+    const estimated = Math.round(longTermPrediction.percentiles[spot]);
+    const historical = Math.round(longTermHistorical.percentiles[spot]);
+    return <section className="prediction" aria-label="Model estimate compared with historical wind">
+        {[["Long-term model estimate", estimated, "model-rank"], ["Historical wind", historical, "archive-rank"]].map(([label, value, id]) =>
+            <div key={id} className={id === "archive-rank" ? "rank-row historical" : "rank-row"}>
+                <label htmlFor={id}>{label}</label><output>{percentileLabel(value)}</output><meter id={id} min="0" max="100" value={value} />
+            </div>)}
+        <p>Percentiles show how a site compares with the 84 locations on the map.</p>
+        <p aria-live="polite">{estimated === historical ? "The model and historical wind put this site at the same rank."
+            : `The model ranked this site ${estimated > historical ? "higher" : "lower"} than the historical wind data did.`}</p>
+        <details><summary>How the estimate works</summary>
+            <p>This benchmark uses coordinates and elevation. Each site’s region was held out. The map averages the five yearly estimates and compares them with the historical average.</p>
+            <dl><div><dt>Estimated score</dt><dd>{longTermPrediction.scores[spot].toFixed(1)}</dd></div>
+                <div><dt>Historical score</dt><dd>{longTermHistorical.scores[spot].toFixed(1)}</dd></div></dl>
+        </details>
+    </section>;
+}
+
+function Comparison({ saved, current, scenario, clear }) {
+    const a = formatStats(saved.stats, scenario);
+    const b = formatStats(current.stats, scenario);
+    const difference = ((current.stats?.fullLoadHours ?? 0) - (saved.stats?.fullLoadHours ?? 0)) * scenario.ratedPower;
+    let summary;
+    if (saved.key === current.key) summary = "Select another dot or drop a new pin to compare sites.";
+    else if (!current.stats) summary = "This location has insufficient wind data for comparison.";
+    else if (!Math.round(Math.abs(difference))) summary = "The sites have about the same estimated annual generation.";
+    else summary = `${difference > 0 ? "The current site" : "The saved site"} could generate about ${wholeNumber.format(Math.abs(difference))} MWh more per year, worth ${dollars.format(Math.abs(difference) * scenario.pricePerMWh)} in additional gross annual revenue at the selected price.`;
+    const rows = [["Ground elevation", saved.elevation, current.elevation], ["Atlantic shore distance", saved.shore, current.shore],
+        ["Average wind", a.wind, b.wind], ["Annual generation", a.energy, b.energy], ["Gross annual revenue", a.revenue, b.revenue]];
+    return <section className="card site-comparison" aria-labelledby="comparison-title">
+        <div className="card-top"><h2 id="comparison-title">Site comparison</h2><button type="button" className="clear-pin" onClick={clear}>Clear comparison</button></div>
+        <p>Both sites use the same turbine size, sale price, and 2020–2024 wind archive.</p>
+        <div className="comparison-table"><table>
+            <thead><tr><th scope="col">Metric</th><th scope="col">{saved.name}</th><th scope="col">{current.name}</th></tr></thead>
+            <tbody>{rows.map(([label, left, right]) => <tr key={label}><th scope="row">{label}</th><td>{left}</td><td>{right}</td></tr>)}</tbody>
+        </table></div>
+        <p id="comparison-result" role="status">{summary}</p>
+    </section>;
+}
+
+function App() {
+    const [mode, setMode] = useState("prediction");
+    const [day, setDay] = useState(defaultDay);
+    const [yearChoice, setYear] = useState(dates[defaultDay].slice(0, 4));
+    const [spot, setSpot] = useState(Math.floor(locations.length / 2));
+    const [mask, setMask] = useState(defaultMask);
+    const [selection, setSelection] = useState({ rank: 1 });
+    const [scenario, setScenario] = useState(defaultScenario);
+    const [saved, setSaved] = useState(null);
+    const plot = useRef(null);
+    const outlineRef = useRef(null);
+    const locationInput = useRef(null);
+    const saveButton = useRef(null);
+    const sites = useMemo(() => recommendations(mask), [mask]);
+    const model = comparisons[mask];
+    const prediction = mode === "prediction";
+    const wind = mode === "wind";
+    const pin = prediction && selection ? (selection.rank ? sites[selection.rank - 1] : selection) : null;
+    const year = wind ? dates[day].slice(0, 4) : yearChoice;
+    const annual = prediction ? longTermPrediction : annualScores.get(year);
+    const readings = wind ? speeds[day] : annual.percentiles;
+    const value = wind ? readings[spot] : annual.scores[spot];
+    const readSite = index => ({
+        period: prediction ? `${archivePeriod} historical average` : `${year} historical data`,
+        stats: prediction ? longTermSiteStats[index] : annualSiteStats.get(year)[index],
+    });
+    const location = pin?.location ?? locations[spot];
+    const stats = pin ? pin.stats : readSite(spot).stats;
+    const elevation = elevationLabel(pin ? pin.elevation : location[2], Boolean(pin));
+    const shore = shoreLabel(pin ? pin.shore : shoreDistances[spot]);
+    const current = {
+        name: pin ? pin.rank ? `Recommendation ${pin.rank}` : `Pin at ${coordinates(location)}` : `Spot ${spot + 1}`,
+        stats, elevation, shore, key: pin ? location.join(",") : spot,
+    };
+    const selectSpot = index => { setSpot(index); setSelection(null); };
+    const selectPin = site => setSelection(site.rank ? { rank: site.rank } : site);
+    const changeDay = index => { setDay(index); setYear(dates[index].slice(0, 4)); };
+    const changeModel = next => { setMask(next); if (selection?.rank) setSelection({ rank: 1 }); };
+    const changeScenario = (event, field) => {
+        if (!event.target.validity.valid) return;
+        const value = event.target.valueAsNumber;
+        setScenario(previous => ({ ...previous, [field]: value }));
+    };
+
+    return <>
+        <header><div className="brand"><span className="pinwheel" aria-hidden="true">✿</span> Wind Catcher</div><span>New Jersey wind atlas</span></header>
+        <main>
+            <section className="intro">
+                <div className="tag"><span></span> HISTORICAL WIND EXPLORER</div><h1>Catch the <em>wind.</em></h1>
+                <p>Explore where a wind turbine could do well in New Jersey. Start with predicted sites between the archive dots, then compare them under the same turbine and sale price.</p>
+                <div className="data-actions">
+                    <button className="data-action" type="button" onClick={() => window.downloadWindCsv()}>Download raw model data (CSV)</button>
+                    <a className="data-action" href={page("custom-data.html")}>Try your own data</a><a className="data-action" href={page("methodology.html")}>Methodology</a>
+                </div>
+            </section>
+            <div className="dashboard">
+                <section className="card map-card" aria-labelledby="map-title">
+                    <div className="card-top"><div><h2 id="map-title">{prediction ? "Long-term wind-energy potential" : wind ? "Wind map" : "Wind-energy potential"}</h2>
+                        <p>{wind ? "Daily average at 100 m above ground" : `${prediction ? archivePeriod : year} · Darker dots rank higher for wind-energy potential.`}</p></div>
+                        <span className="pill">{locations.length} spots</span></div>
+                    <div className="view-controls"><label htmlFor="map-view">Map view</label><select id="map-view" value={mode} onChange={event => setMode(event.target.value)}>
+                        <option value="wind">Daily wind speed</option><option value="energy">Annual energy potential</option><option value="prediction">Model predictions</option>
+                    </select></div>
+                    {!wind && <ModelControls mask={mask} model={model} onChange={changeModel} />}
+                    {prediction && <p className="map-instructions">Pick model inputs to move the stars. Click elsewhere in New Jersey or enter coordinates for a nearby-wind estimate.</p>}
+                    <WindMap key={mode} {...{ mode, readings, spot, pin, sites, selectSpot, selectPin, plot, outlineRef, scenario, readSite }} />
+                    {prediction && <section className="recommendations" aria-labelledby="recommendations-title">
+                        <h2 id="recommendations-title"><span aria-hidden="true">★</span> Recommended sites</h2>
+                        <p>Five unsampled locations ranked by predicted annual generation for the checked model inputs.</p>
+                        <ol>{sites.map(site => <li key={site.rank}><button type="button" aria-label={`Recommendation ${site.rank} · ${coordinates(site.location)}`}
+                            aria-pressed={pin === site} onClick={() => selectPin(site)}>Site {site.rank}</button></li>)}</ol>
+                    </section>}
+                    {wind && <div className="timeline"><div className="timeline-head"><label htmlFor="timeline">Explore by date</label>
+                        <input aria-label="Choose a date" type="date" min={firstDate} max={lastDate} value={dates[day]} onChange={event => {
+                            const index = dates.indexOf(event.target.value); if (index >= 0) changeDay(index);
+                        }} /></div>
+                        <input id="timeline" type="range" min="0" max={dates.length - 1} value={day} aria-valuetext={formatDate(dates[day])} onChange={event => changeDay(Number(event.target.value))} />
+                        <div className="range-labels"><span>{formatDate(firstDate)}</span><span>{formatDate(lastDate)}</span></div>
+                    </div>}
+                    {mode === "energy" && <>
+                        <div className="view-controls" id="annual-controls"><label htmlFor="energy-year">Year</label>
+                            <select id="energy-year" value={yearChoice} onChange={event => setYear(event.target.value)}>{[...annualSiteStats.keys()].map(y => <option key={y}>{y}</option>)}</select></div>
+                        <GenerationChart year={year} mask={mask} model={model} spot={spot} ratedPower={scenario.ratedPower} onSelect={selectSpot} />
+                    </>}
+                    {prediction && <CoordinatesEntry pin={pin} onSubmit={(latitude, longitude) => {
+                        const [x, y] = project([latitude, longitude]);
+                        if (!outlineRef.current.isPointInFill(new DOMPoint(x, y))) return "Enter coordinates inside the New Jersey outline.";
+                        selectPin(estimateAt(x, y));
+                        return "";
+                    }} />}
+                    <details className="scenario" open><summary>Turbine and electricity price</summary>
+                        <div className="scenario-fields">
+                            <label>Turbine size (MW)<input type="number" min="0.1" max="30" step="0.1" required defaultValue={scenario.ratedPower}
+                                onChange={event => changeScenario(event, "ratedPower")} onBlur={event => { if (!event.target.validity.valid) event.target.value = scenario.ratedPower; }} /></label>
+                            <label>Sale price ($/MWh)<input type="number" min="0" max="1000" step="0.01" required defaultValue={scenario.pricePerMWh}
+                                onChange={event => changeScenario(event, "pricePerMWh")} onBlur={event => { if (!event.target.validity.valid) event.target.value = scenario.pricePerMWh; }} /></label>
+                        </div><p>One turbine. Revenue is before costs and losses.</p>
+                    </details>
+                </section>
+                <aside className="side">
+                    <section className="card details">
+                        <div className="card-top"><h2>{pin?.rank ? `Recommendation ${pin.rank} · New site` : pin ? "Pinned location estimate" : "Selected spot"}</h2>
+                            <span className="spot-icon" aria-hidden="true">{pin?.rank ? "★" : "◎"}</span></div>
+                        <label className="visually-hidden" htmlFor="location">Sample location</label>
+                        <select ref={locationInput} id="location" value={pin ? "" : spot} onChange={event => selectSpot(Number(event.target.value))}>
+                            <option value="" disabled>Select a sampled spot</option>
+                            {locations.map((site, index) => <option value={index} key={index}>Spot {index + 1} · {coordinates(site)}</option>)}
+                        </select>
+                        {!prediction && <><div className="reading"><strong>{value === null ? "—" : value.toFixed(1)}</strong> <span>{wind ? "m/s" : "potential score"}</span></div>
+                            <p>{wind ? formatDate(dates[day]) : value === null ? year : `${year} · ${percentileLabel(Math.round(readings[spot]))}`}</p>
+                            {!wind && <p>Higher scores indicate more wind-energy potential. The score is based on daily wind speed at 100 m.</p>}</>}
+                        {prediction && !pin && <SampleRank spot={spot} />}
+                        {pin && <><p aria-live="polite">{pin.rank
+                            ? "The selected geographic model estimates annual generation directly from the checked inputs."
+                            : `Wind predicted from nearby archive spots ${pin.neighbors.map(site => site.index + 1).join(", ")}. Closer spots count more.`}</p>
+                            <button className="clear-pin" type="button" onClick={() => { setSelection(null); locationInput.current.focus(); }}>Clear pin</button></>}
+                        <dl aria-label="Turbine estimates" aria-live="polite"><Stats stats={stats} scenario={scenario} /></dl>
+                        <p>{pin ? `${archivePeriod} ${pin.rank ? "geographic model estimate" : "estimate from nearby sites"}` : readSite(spot).period}</p>
+                        <p>Estimates use daily mean winds at 100 m and the turbine settings below the map.</p>
+                        {prediction && <button ref={saveButton} className="clear-pin" type="button" disabled={!stats || saved?.key === current.key}
+                            onClick={() => setSaved(current)}>{saved ? "Replace comparison site" : "Save as comparison site"}</button>}
+                        <dl><div><dt>Ground elevation</dt><dd>{elevation}</dd></div><div><dt>Atlantic shore distance</dt><dd>{shore}</dd></div><div><dt>Coordinates</dt><dd>{coordinates(location)}</dd></div></dl>
+                    </section>
+                    {!prediction && <YearChart year={year} day={day} spot={spot} highlight={wind} />}
+                </aside>
+            </div>
+            {prediction && saved && <Comparison saved={saved} current={current} scenario={scenario} clear={() => { setSaved(null); requestAnimationFrame(() => saveButton.current?.focus()); }} />}
+            <footer>Weather data from the <a href="https://open-meteo.com/">Open-Meteo</a> historical archive · Daily averages in UTC · <a href="https://www.census.gov/geographies/mapping-files/2025/geo/carto-boundary-file.html">State boundary from the U.S. Census Bureau</a> · <a href="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer">Pin elevation from USGS 3DEP</a></footer>
+        </main>
+    </>;
+}
+
+createRoot(document.getElementById("root")).render(<App />);

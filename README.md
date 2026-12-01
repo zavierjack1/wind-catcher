@@ -12,6 +12,18 @@ open docs/index.html
 
 On Windows or Linux, open `docs/index.html` in your browser. The demo works offline. You only need a browser.
 
+## Develop the React atlas
+
+Use Node.js 22.12+ with npm. The React source is in `src/`. The production build writes the browser bundle to `docs/atlas.js` so the demo still opens directly from disk after a clone.
+
+```sh
+npm ci
+npm run dev
+npm run build
+```
+
+The dev server prints its local URL. Run the build after editing the React source to update the checked-in offline demo.
+
 ## Try your own data
 
 In the atlas, choose **Download raw model data (CSV)** for a template, then **Try your own data** to load your CSV and calculate recommendations. The browser reads the file locally.
