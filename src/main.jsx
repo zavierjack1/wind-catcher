@@ -2,14 +2,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GenerationChart, YearChart } from "./Charts.jsx";
 import {
-    locations, dates, speeds, firstDate, lastDate, formatDate, coordinates, factorDefinitions, factorKeys,
-    comparisons, defaultMask, recommendations, defaultScenario, shoreDistances, shoreLabel, project, width,
-    height, outline, annualSiteStats, annualScores, longTermPrediction, longTermHistorical, longTermSiteStats,
-    archivePeriod, wholeNumber, dollars, elevationLabel, estimateAt, percentileLabel, pinPosition,
+    atlasContext, loadAtlas, useAtlas, formatDate, coordinates, factorDefinitions, factorKeys,
+    defaultScenario, shoreLabel, wholeNumber, dollars, elevationLabel, percentileLabel,
 } from "./atlas-model.js";
 
 const page = path => (import.meta.env.DEV ? "/docs/" : "") + path;
-const defaultDay = Math.max(0, dates.indexOf("2024-03-15"));
 
 function formatStats(stats, scenario) {
     const energy = stats ? stats.fullLoadHours * scenario.ratedPower : null;
@@ -31,6 +28,7 @@ function Stats({ stats, scenario, elevation }) {
 }
 
 function ModelControls({ mask, model, onChange }) {
+    const { id } = useAtlas();
     return <div className="model-controls">
         <fieldset className="factor-inputs">
             <legend>Model inputs</legend>
@@ -40,12 +38,31 @@ function ModelControls({ mask, model, onChange }) {
                     onChange={() => onChange(mask ^ bit)} /> {factorDefinitions[factor].label}{bit >= 16 ? " (5 km)" : ""}</label>;
             })}
         </fieldset>
-        <p>Starts with the model that ranks held-out sites best. Change any input to compare.</p>
+        <p>{id === "ny" ? "Starts with New Jersey’s highest-ranked inputs, refitted on New York data." : "Starts with the model that ranks held-out sites best. Change any input to compare."}</p>
         <p id="generation-model-results" aria-live="polite">Held-out rank correlation: {model.correlation.toFixed(3)} · Average generation error: {wholeNumber.format(model.mae)} MWh/year (3 MW baseline)</p>
     </div>;
 }
 
 function WindMap({ mode, readings, spot, pin, sites, selectSpot, selectPin, plot, outlineRef, scenario, readSite }) {
+    const { name, locations, width, height, project, outline, estimateAt } = useAtlas();
+    const [view, setView] = useState({ zoom: 1, x: width / 2, y: height / 2 });
+    const drag = useRef(null);
+    const dragged = useRef(false);
+    const viewWidth = width / view.zoom;
+    const viewHeight = height / view.zoom;
+    const left = view.x - viewWidth / 2;
+    const top = view.y - viewHeight / 2;
+    const position = (x, y) => ({
+        left: `${(x - left) / viewWidth * 100}%`, top: `${(y - top) / viewHeight * 100}%`,
+        visibility: x < left || x > left + viewWidth || y < top || y > top + viewHeight ? "hidden" : undefined,
+    });
+    function moveView(zoom, x, y) {
+        const halfWidth = width / zoom / 2;
+        const halfHeight = height / zoom / 2;
+        setView({ zoom, x: Math.max(halfWidth, Math.min(width - halfWidth, x)),
+            y: Math.max(halfHeight, Math.min(height - halfHeight, y)) });
+        setHover(null);
+    }
     const [hover, setHover] = useState(null);
     const map = useRef(null);
     const tooltip = useRef(null);
@@ -69,25 +86,48 @@ function WindMap({ mode, readings, spot, pin, sites, selectSpot, selectPin, plot
     const clear = index => setHover(current => current?.index === index ? null : current);
     const hovered = hover && readSite(hover.index);
 
-    return <div ref={map} className={`map${prediction ? " can-pin" : ""}`} role="group" aria-label="Wind sample locations on a map of New Jersey">
-        <div ref={plot} className="map-plot" style={{ "--map-ratio": width / height }}>
-            <svg id="state-map" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+    return <div ref={map} className={`map${prediction ? " can-pin" : ""}`} role="group" aria-label={`Wind sample locations on a map of ${name}`}>
+        <div className="map-navigation" aria-label="Map zoom">
+            <button type="button" aria-label="Zoom in" disabled={view.zoom >= 6} onClick={() => moveView(Math.min(6, view.zoom * 1.5), view.x, view.y)}>+</button>
+            <button type="button" aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => moveView(Math.max(1, view.zoom / 1.5), view.x, view.y)}>−</button>
+            <button type="button" disabled={view.zoom <= 1} onClick={() => moveView(1, width / 2, height / 2)}>Reset</button>
+        </div>
+        <div ref={plot} className={`map-plot${view.zoom > 1 ? " zoomed-map" : ""}`} style={{ "--map-ratio": width / height }}
+            onPointerDown={event => {
+                dragged.current = false;
+                if (view.zoom === 1 || event.button !== 0 || event.target.closest("button")) return;
+                drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, view };
+            }}
+            onPointerMove={event => {
+                const start = drag.current;
+                if (start?.id !== event.pointerId) return;
+                const dx = event.clientX - start.x;
+                const dy = event.clientY - start.y;
+                if (!dragged.current && Math.hypot(dx, dy) < 5) return;
+                if (!dragged.current) event.currentTarget.setPointerCapture(event.pointerId);
+                dragged.current = true;
+                const bounds = event.currentTarget.getBoundingClientRect();
+                moveView(start.view.zoom, start.view.x - dx * viewWidth / bounds.width, start.view.y - dy * viewHeight / bounds.height);
+            }}
+            onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+            onPointerLeave={() => { if (!dragged.current) drag.current = null; }}>
+            <svg id="state-map" viewBox={`${left} ${top} ${viewWidth} ${viewHeight}`} aria-hidden="true">
                 <path ref={outlineRef} id="state-outline" d={outline} onClick={event => {
-                    if (!prediction) return;
+                    if (!prediction || dragged.current) return;
                     const bounds = plot.current.getBoundingClientRect();
-                    selectPin(estimateAt((event.clientX - bounds.left) * width / bounds.width,
-                        (event.clientY - bounds.top) * height / bounds.height));
+                    selectPin(estimateAt(left + (event.clientX - bounds.left) * viewWidth / bounds.width,
+                        top + (event.clientY - bounds.top) * viewHeight / bounds.height));
                     setHover(null);
                 }} />
             </svg>
-            {pin && !pin.rank && <span className="custom-pin" aria-hidden="true" style={pinPosition(pin.x, pin.y)} />}
+            {pin && !pin.rank && <span className="custom-pin" aria-hidden="true" style={position(pin.x, pin.y)} />}
             {locations.map((location, index) => {
                 const value = readings[index];
                 const strength = Math.min(1, value / (wind ? 12 : 100));
                 const label = `Spot ${index + 1} · ${value === null ? "No reading" : wind ? `${Number(value).toFixed(1)} m/s` : percentileLabel(Math.round(value))}`;
                 const neighbor = pin?.neighbors.some(site => site.index === index);
                 return <button key={index} className={`point${neighbor ? " neighbor" : ""}`} type="button"
-                    style={{ ...pinPosition(...project(location)), "--dot": value === null ? "#c3cbc5" : `hsl(${83 + strength * 77} 46% ${88 - strength * 62}%)` }}
+                    style={{ ...position(...project(location)), "--dot": value === null ? "#c3cbc5" : `hsl(${83 + strength * 77} 46% ${88 - strength * 62}%)` }}
                     aria-label={label} aria-pressed={!pin && spot === index} aria-describedby={hover?.index === index ? "map-tooltip" : undefined}
                     onClick={() => selectSpot(index)}
                     onPointerEnter={event => { if (event.pointerType !== "touch") highlight(event, index); }}
@@ -96,10 +136,10 @@ function WindMap({ mode, readings, spot, pin, sites, selectSpot, selectPin, plot
                     onBlur={() => clear(index)} onKeyDown={event => { if (event.key === "Escape") clear(index); }} />;
             })}
             {prediction && sites.map(site => <button key={site.rank} type="button" className="point recommended"
-                style={pinPosition(site.x, site.y)} aria-pressed={pin === site} aria-label={`Recommendation ${site.rank} · ${coordinates(site.location)}`}
+                style={position(site.x, site.y)} aria-pressed={pin === site} aria-label={`Recommendation ${site.rank} · ${coordinates(site.location)}`}
                 title={`Recommendation ${site.rank} · ${coordinates(site.location)}`} onClick={() => { setHover(null); selectPin(site); }} />)}
         </div>
-        <span className="north" aria-hidden="true">↑<br />N</span><span className="region" aria-hidden="true">NEW<br />JERSEY</span>
+        <span className="north" aria-hidden="true">↑<br />N</span><span className="region" aria-hidden="true">{name.toUpperCase().split(" ").map(part => <span key={part} style={{ display: "block" }}>{part}</span>)}</span>
         <div className="legend"><span>{wind ? "0" : "Lower potential"}</span><i></i><span>{wind ? "12+ m/s" : "Higher potential"}</span></div>
         {hovered && <div className="map-tooltip" ref={tooltip} id="map-tooltip" role="tooltip">
             <strong>Spot {hover.index + 1}</strong><p>{hovered.period}</p>
@@ -129,6 +169,7 @@ function CoordinatesEntry({ pin, onSubmit }) {
 }
 
 function SampleRank({ spot }) {
+    const { longTermPrediction, longTermHistorical, locations } = useAtlas();
     const estimated = Math.round(longTermPrediction.percentiles[spot]);
     const historical = Math.round(longTermHistorical.percentiles[spot]);
     return <section className="prediction" aria-label="Model estimate compared with historical wind">
@@ -136,7 +177,7 @@ function SampleRank({ spot }) {
             <div key={id} className={id === "archive-rank" ? "rank-row historical" : "rank-row"}>
                 <label htmlFor={id}>{label}</label><output>{percentileLabel(value)}</output><meter id={id} min="0" max="100" value={value} />
             </div>)}
-        <p>Percentiles show how a site compares with the 84 locations on the map.</p>
+        <p>Percentiles show how a site compares with the {locations.length} locations on the map.</p>
         <p aria-live="polite">{estimated === historical ? "The model and historical wind put this site at the same rank."
             : `The model ranked this site ${estimated > historical ? "higher" : "lower"} than the historical wind data did.`}</p>
         <details><summary>How the estimate works</summary>
@@ -169,7 +210,11 @@ function Comparison({ saved, current, scenario, clear }) {
     </section>;
 }
 
-function App() {
+function App({ setState }) {
+    const { id, name, archive, locations, dates, speeds, firstDate, lastDate, comparisons, defaultMask, bestMask, averageNearestKm,
+        transfer, recommendations, shoreDistances, project, annualSiteStats, annualScores, longTermPrediction,
+        longTermSiteStats, archivePeriod, estimateAt } = useAtlas();
+    const defaultDay = Math.max(0, dates.indexOf("2024-03-15"));
     const [mode, setMode] = useState("prediction");
     const [day, setDay] = useState(defaultDay);
     const [yearChoice, setYear] = useState(dates[defaultDay].slice(0, 4));
@@ -214,13 +259,13 @@ function App() {
     };
 
     return <>
-        <header><div className="brand"><span className="pinwheel" aria-hidden="true">✿</span> Wind Catcher</div><span>New Jersey wind atlas</span></header>
+        <header><div className="brand"><span className="pinwheel" aria-hidden="true">✿</span> Wind Catcher</div><span>{name} wind atlas</span></header>
         <main>
             <section className="intro">
                 <div className="tag"><span></span> HISTORICAL WIND EXPLORER</div><h1>Catch the <em>wind.</em></h1>
-                <p>Explore where a wind turbine could do well in New Jersey. Start with predicted sites between the archive dots, then compare them under the same turbine and sale price.</p>
+                <p>Explore where a wind turbine could do well in {name}. Start with predicted sites between the archive dots, then compare them under the same turbine and sale price.</p>
                 <div className="data-actions">
-                    <button className="data-action" type="button" onClick={() => window.downloadWindCsv()}>Download raw model data (CSV)</button>
+                    <button className="data-action" type="button" onClick={() => window.downloadWindCsv(archive, id)}>Download raw model data (CSV)</button>
                     <a className="data-action" href={page("custom-data.html")}>Try your own data</a><a className="data-action" href={page("methodology.html")}>Methodology</a>
                 </div>
             </section>
@@ -228,12 +273,25 @@ function App() {
                 <section className="card map-card" aria-labelledby="map-title">
                     <div className="card-top"><div><h2 id="map-title">{prediction ? "Long-term wind-energy potential" : wind ? "Wind map" : "Wind-energy potential"}</h2>
                         <p>{wind ? "Daily average at 100 m above ground" : `${prediction ? archivePeriod : year} · Darker dots rank higher for wind-energy potential.`}</p></div>
-                        <span className="pill">{locations.length} spots</span></div>
-                    <div className="view-controls"><label htmlFor="map-view">Map view</label><select id="map-view" value={mode} onChange={event => setMode(event.target.value)}>
+                        <div className="atlas-coverage">
+                            <span className="pill">{locations.length} spots</span>
+                            <span className="pill">Avg. nearest site: {averageNearestKm.toFixed(1)} km</span>
+                        </div></div>
+                    <div className="view-controls atlas-view-controls"><label htmlFor="atlas-state">State</label>
+                        <select id="atlas-state" value={id} onChange={event => setState(event.target.value)}>
+                            <option value="nj">New Jersey</option><option value="ny">New York</option><option value="ct">Connecticut</option>
+                        </select>
+                        <label htmlFor="map-view">Map view</label><select id="map-view" value={mode} onChange={event => setMode(event.target.value)}>
                         <option value="wind">Daily wind speed</option><option value="energy">Annual energy potential</option><option value="prediction">Model predictions</option>
                     </select></div>
                     {!wind && <ModelControls mask={mask} model={model} onChange={changeModel} />}
-                    {prediction && <p className="map-instructions">Pick model inputs to move the stars. Click elsewhere in New Jersey or enter coordinates for a nearby-wind estimate.</p>}
+                    {!wind && transfer && <div className="model-controls ny-transfer">
+                        <p>New York’s results are preliminary. Its sampling density is lower than New Jersey’s.</p>
+                        <p>New Jersey’s five inputs, refitted in New York: <strong>{comparisons[defaultMask].correlation.toFixed(3)}</strong> rank correlation · {wholeNumber.format(comparisons[defaultMask].mae)} MWh/year error.</p>
+                        <p>New Jersey coefficients applied directly to New York: <strong>{transfer.correlation.toFixed(3)}</strong> · {wholeNumber.format(transfer.mae)} MWh/year error.</p>
+                        <button type="button" className="data-action" onClick={() => changeModel(bestMask)}>Use New York’s best-ranked inputs</button>
+                    </div>}
+                    {prediction && <p className="map-instructions">Pick model inputs to move the stars. Click inside {name} or enter coordinates for a nearby-wind estimate.</p>}
                     <WindMap key={mode} {...{ mode, readings, spot, pin, sites, selectSpot, selectPin, plot, outlineRef, scenario, readSite }} />
                     {prediction && <section className="recommendations" aria-labelledby="recommendations-title">
                         <h2 id="recommendations-title"><span aria-hidden="true">★</span> Recommended sites</h2>
@@ -255,7 +313,7 @@ function App() {
                     </>}
                     {prediction && <CoordinatesEntry pin={pin} onSubmit={(latitude, longitude) => {
                         const [x, y] = project([latitude, longitude]);
-                        if (!outlineRef.current.isPointInFill(new DOMPoint(x, y))) return "Enter coordinates inside the New Jersey outline.";
+                        if (!outlineRef.current.isPointInFill(new DOMPoint(x, y))) return `Enter coordinates inside the ${name} outline.`;
                         selectPin(estimateAt(x, y));
                         return "";
                     }} />}
@@ -301,4 +359,13 @@ function App() {
     </>;
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+function WindCatcher() {
+    const [state, setState] = useState(() => {
+        const requested = new URLSearchParams(window.location.search).get("state");
+        return ["ny", "ct"].includes(requested) ? requested : "nj";
+    });
+    const atlas = useMemo(() => loadAtlas(state), [state]);
+    return <atlasContext.Provider value={atlas}><App key={state} setState={setState} /></atlasContext.Provider>;
+}
+
+createRoot(document.getElementById("root")).render(<WindCatcher />);

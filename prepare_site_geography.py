@@ -37,7 +37,7 @@ def read_terrain():
             lambda x, y: struct.unpack_from("<h", values, 2 * (y * cols + x))[0])
 
 
-def read_land_cover(path):
+def read_regional_tiff(path, bits, sample_type, pixel_format):
     data = path.read_bytes()
     if data[:4] != b"II*\x00":
         raise ValueError("Expected the little-endian TIFF from the NLCD export service.")
@@ -49,8 +49,8 @@ def read_land_cover(path):
     for i in range(unpack("H", index)[0]):
         tag, _, count, value = unpack("HHII", index + 2 + 12 * i)
         tags[tag] = (count, value)
-    if any(tags[tag][1] != value for tag, value in {258: 8, 259: 1, 277: 1, 339: 1}.items()):
-        raise ValueError("Export one uncompressed unsigned 8-bit NLCD band.")
+    if any(tags[tag][1] != value for tag, value in {258: bits, 259: 1, 277: 1, 339: sample_type}.items()):
+        raise ValueError("Export one uncompressed band with the requested pixel type.")
     cols, rows = (tags[tag][1] for tag in (256, 257))
     tile_width, tile_height = (tags[tag][1] for tag in (322, 323))
     count, pointer = tags[324]
@@ -61,7 +61,24 @@ def read_land_cover(path):
 
     def cell(x, y):
         start = offsets[(y // tile_height) * tile_columns + x // tile_width]
-        return data[start + (y % tile_height) * tile_width + (x % tile_width)] if start else None
+        if not start:
+            return None
+        offset = start + ((y % tile_height) * tile_width + (x % tile_width)) * (bits // 8)
+        return unpack(pixel_format, offset)[0]
+
+    return west, north, dx, dy, cols, rows, cell
+
+
+def read_land_cover(path):
+    return read_regional_tiff(path, 8, 1, "B")
+
+
+def read_terrain_tiff(path):
+    west, north, dx, dy, cols, rows, read = read_regional_tiff(path, 32, 3, "f")
+
+    def cell(x, y):
+        value = read(x, y)
+        return round(value) if value is not None and -500 <= value <= 9000 else -32768
 
     return west, north, dx, dy, cols, rows, cell
 
@@ -78,7 +95,7 @@ def neighborhood(grid, lat, lon):
                 yield value(x, y)
 
 
-def summarize_sites(locations, land_cover, terrain):
+def summarize_sites(locations, land_cover, terrain, *, skip_missing=False):
     west, north, dx, dy, cols, rows, elevation_at = terrain
     results = []
     known = set().union(*LAND_GROUPS.values())
@@ -88,9 +105,13 @@ def summarize_sites(locations, land_cover, terrain):
         elevations = [elevation for elevation in neighborhood(terrain, lat, lon) if elevation != -32768]
         counts = Counter(neighborhood(land_cover, lat, lon))
         unexpected = set(counts) - known - {None, 0, 250, 255}
+        if skip_missing and (not elevations or center == -32768):
+            continue
         if unexpected or not elevations or center == -32768:
             raise ValueError(f"Unexpected or missing geography at {lat}, {lon}: {unexpected}")
         classified = sum(counts[code] for code in known)
+        if skip_missing and not classified:
+            continue
         if not classified:
             raise ValueError(f"No classified NLCD cells at {lat}, {lon}")
         coverage = classified / sum(counts.values())

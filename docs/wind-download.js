@@ -11,12 +11,12 @@ function makeWindCsv({ locations, dates, speeds }) {
     return rows.join("\r\n") + "\r\n";
 }
 
-function downloadWindCsv() {
-    const file = new Blob([makeWindCsv(window.windArchive)], { type: "text/csv;charset=utf-8" });
+function downloadWindCsv(archive = window.windArchive, state = "nj") {
+    const file = new Blob([makeWindCsv(archive)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "wind-catcher-nj-daily-wind-2020-2024.csv";
+    link.download = `wind-catcher-${state}-daily-wind-2020-2024.csv`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -24,5 +24,5 @@ function downloadWindCsv() {
 }
 
 for (const button of document.querySelectorAll("[data-wind-download]")) {
-    button.addEventListener("click", downloadWindCsv);
+    button.addEventListener("click", () => downloadWindCsv());
 }

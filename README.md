@@ -12,6 +12,8 @@ open docs/index.html
 
 On Windows or Linux, open `docs/index.html` in your browser. The demo works offline. You only need a browser.
 
+Switch the **State** selector to **New York** to see the 84-site pilot. It starts with New Jersey’s five inputs refitted on New York data. The atlas shows that result alongside a direct transfer test, and you can switch to New York’s best-ranked inputs. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
+
 ## Develop the React atlas
 
 Use Node.js 22.12+ with npm. The React source is in `src/`. The production build writes the browser bundle to `docs/atlas.js` so the demo still opens directly from disk after a clone.

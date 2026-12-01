@@ -80,7 +80,8 @@ def rank_correlation(actual, predicted):
     predicted_center = mean(predicted_ranks)
     a = [rank - actual_center for rank in actual_ranks]
     p = [rank - predicted_center for rank in predicted_ranks]
-    return sum(x * y for x, y in zip(a, p)) / sqrt(sum(x ** 2 for x in a) * sum(y ** 2 for y in p))
+    denominator = sqrt(sum(x ** 2 for x in a) * sum(y ** 2 for y in p))
+    return sum(x * y for x, y in zip(a, p)) / denominator if denominator else 0.0
 
 
 def atlantic_shore():
@@ -120,10 +121,10 @@ def load_site_geography(locations):
 GEOGRAPHIC_COLUMNS = ((0,), (1,), (2,), (3,), (4,), (5, 6, 7, 8))
 
 
-def geographic_features(sites, geography, shore):
+def geographic_features(sites, geography, shore, distance=distance_to_shore):
     # Open land is the reference because the cover shares add to 100%.
     classes = ("water", "forest", "developed", "wetland")
-    return [[*site, distance_to_shore(*site[:2], shore), geo["relative_elevation"],
+    return [[*site, distance(*site[:2], shore), geo["relative_elevation"],
              *(geo["land_cover"][name] for name in classes)] for site, geo in zip(sites, geography)]
 
 
@@ -148,35 +149,13 @@ def run_shore_benchmark(locations, folds, geography):
     print("\nGeography-only benchmark · annual generation (3 MW scenario)")
     print(f"{'Features':34} {'Spearman rank correlation':>25} {'MAE (MWh/yr)':>14}")
     def evaluate(features):
-        errors = []
-        correlations = []
-        for train, test in folds:
-            for values in generation:
-                actual = [values[i] for i in test]
-                predicted = linear_regression(
-                    [features[i] for i in train], [values[i] for i in train],
-                    [features[i] for i in test],
-                )
-                errors.extend(abs(a - p) for a, p in zip(actual, predicted))
-                correlations.append(rank_correlation(actual, predicted))
-        return mean(correlations), mean(errors)
+        return evaluate_generation_model(features, generation, folds)
 
     for name, features in models.items():
         correlation, error = evaluate(features)
         print(f"{name:34} {correlation:25.3f} {error:14.1f}")
 
-    factors = ("latitude", "longitude", "elevation", "shore", "relativeElevation", "landCover")
-    comparisons = {}
-    for mask in range(1, 1 << len(factors)):
-        included = [i for i in range(len(factors)) if mask & (1 << i)]
-        features = select_geographic_features(rows, mask)
-        correlation, error = evaluate(features)
-        ranking = [
-            {"factor": factors[i], "impact": round(correlation - comparisons[mask ^ (1 << i)]["correlation"], 4)}
-            for i in included if mask ^ (1 << i)
-        ]
-        ranking.sort(key=lambda item: item["impact"], reverse=True)
-        comparisons[mask] = {"correlation": correlation, "mae": error, "ranking": ranking}
+    comparisons = compare_geographic_models(rows, generation, folds)
 
     print("\nAdded factors · held-out Spearman / MAE (MWh/yr)")
     for mask, label in [(15, "Original four inputs"), (31, "Plus relative elevation"),
@@ -187,6 +166,38 @@ def run_shore_benchmark(locations, folds, geography):
     print("\nFactor ranking · change in held-out Spearman from including each factor")
     for item in comparisons[63]["ranking"]:
         print(f"{item['factor']:20} {item['impact']:+.4f}")
+    return comparisons
+
+
+def evaluate_generation_model(features, generation, folds):
+    errors = []
+    correlations = []
+    for train, test in folds:
+        for values in generation:
+            actual = [values[i] for i in test]
+            predicted = linear_regression(
+                [features[i] for i in train], [values[i] for i in train],
+                [features[i] for i in test],
+            )
+            errors.extend(abs(a - p) for a, p in zip(actual, predicted))
+            correlations.append(rank_correlation(actual, predicted))
+    return mean(correlations), mean(errors)
+
+
+def compare_geographic_models(rows, generation, folds):
+    factors = ("latitude", "longitude", "elevation", "shore", "relativeElevation", "landCover")
+    comparisons = {}
+    for mask in range(1, 1 << len(factors)):
+        included = [i for i in range(len(factors)) if mask & (1 << i)]
+        features = select_geographic_features(rows, mask)
+        correlation, error = evaluate_generation_model(features, generation, folds)
+        ranking = [
+            {"factor": factors[i], "impact": round(correlation - comparisons[mask ^ (1 << i)]["correlation"], 4)}
+            for i in included if mask ^ (1 << i)
+        ]
+        ranking.sort(key=lambda item: item["impact"], reverse=True)
+        comparisons[mask] = {"correlation": correlation, "mae": error, "ranking": ranking}
+
     return comparisons
 
 

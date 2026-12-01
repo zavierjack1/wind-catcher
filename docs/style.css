@@ -150,3 +150,13 @@ a{color:var(--green)}
 #generation-model-results{font-weight:700;color:var(--green)}
 .map-card .model-controls{padding:0 22px 10px}
 .year-chart{display:block;width:100%;height:auto;margin-top:12px}
+.atlas-view-controls{flex-wrap:wrap}
+.atlas-view-controls select{width:auto;max-width:100%}
+.map-navigation{position:absolute;z-index:5;top:12px;right:12px;display:flex;gap:4px}
+.map-navigation button{border:1px solid var(--line);border-radius:7px;padding:4px 8px;background:#fffef9;color:var(--green);font:inherit;cursor:pointer}
+.map-navigation button:disabled{opacity:.55;cursor:default}
+.map:has(.map-navigation) .north{top:54px}
+.zoomed-map{overflow:hidden;touch-action:none;cursor:grab}
+.ny-transfer .data-action{margin-top:6px}
+
+.atlas-coverage{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}

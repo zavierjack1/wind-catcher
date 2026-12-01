@@ -1,9 +1,11 @@
 import { Fragment, useState } from "react";
-import { annualSiteStats, dates, factorDefinitions, factorKeys, locations, shoreDistances, speeds, wholeNumber } from "./atlas-model.js";
+import { useAtlas, factorDefinitions, factorKeys, wholeNumber } from "./atlas-model.js";
 
 const coverLabels = { water: "Open water", forest: "Forest", developed: "Developed land", wetland: "Wetland", open: "Open land" };
 
 export function GenerationChart({ year, mask, model, spot, ratedPower, onSelect }) {
+    const { id, locations, shoreDistances, geography, annualSiteStats, archivePeriod, shoreCorrelation, name } = useAtlas();
+    const methodologySection = { nj: "factor-ranking", ny: "new-york", ct: "connecticut" }[id];
     const factors = model.ranking.length ? model.ranking
         : [{ factor: factorKeys[Math.log2(mask)] }];
     const [selectedFactor, setFactor] = useState("elevation");
@@ -12,8 +14,8 @@ export function GenerationChart({ year, mask, model, spot, ratedPower, onSelect 
     const { label: factorLabel, unit, step, coordinate } = factorDefinitions[factorKey];
     const label = factorKey === "landCover" ? coverLabels[cover] + " within 5 km" : factorLabel;
     const points = locations.flatMap((location, index) => {
-        const geography = window.windSiteGeography[index];
-        const values = { shore: shoreDistances[index], relativeElevation: geography.relative_elevation, landCover: geography.land_cover[cover] };
+        const site = geography[index];
+        const values = { shore: shoreDistances[index], relativeElevation: site.relative_elevation, landCover: site.land_cover[cover] };
         const factor = values[factorKey] ?? (coordinate === 1 ? -location[coordinate] : location[coordinate]);
         const stats = annualSiteStats.get(year)[index];
         return Number.isFinite(factor) && stats ? [{ index, factor, energy: stats.fullLoadHours * ratedPower }] : [];
@@ -30,14 +32,14 @@ export function GenerationChart({ year, mask, model, spot, ratedPower, onSelect 
     const formatFactor = value => `${Number(value.toFixed(3))} ${unit}`;
     return <section className="elevation-chart" aria-labelledby="elevation-chart-title">
         <h2 id="elevation-chart-title">What predicts annual generation?</h2>
-        <p>Each combination is tested on the same held-out regions from 2020–2024.</p>
+        <p>Each combination is tested on the same held-out {name} regions from {archivePeriod}.</p>
         {model.ranking.length > 0 && <p>Each number is the change in rank correlation from including that input alongside the other checked inputs.</p>}
         <ol className="factor-ranking">{factors.map(({ factor, impact }) =>
             <li key={factor}><button type="button" className="data-action" aria-pressed={factor === factorKey} onClick={() => setFactor(factor)}>
                 {factorDefinitions[factor].label}{impact === undefined ? "" : ` · ${impact >= 0 ? "+" : "−"}${Math.abs(impact).toFixed(3)}`}
             </button></li>)}
         </ol>
-        <p>Sites closer to the Atlantic shore generally had higher estimated generation (−0.69 rank correlation). <a href={`${import.meta.env.DEV ? "/docs/" : ""}methodology.html#factor-ranking`}>How the factors were ranked</a></p>
+        <p>Shore distance had a {shoreCorrelation.toFixed(2)} rank correlation with estimated generation in {name}. <a href={`${import.meta.env.DEV ? "/docs/" : ""}methodology.html#${methodologySection}`}>How the factors were ranked</a></p>
         {factorKey === "landCover" && <div className="view-controls">
             <label htmlFor="land-cover-class">Land cover to chart</label>
             <select id="land-cover-class" value={cover} onChange={event => setCover(event.target.value)}>
@@ -70,6 +72,7 @@ export function GenerationChart({ year, mask, model, spot, ratedPower, onSelect 
 }
 
 export function YearChart({ year, day, spot, highlight }) {
+    const { dates, speeds } = useAtlas();
     const start = dates.indexOf(`${year}-01-01`);
     const end = dates.indexOf(`${year}-12-31`);
     const values = speeds.slice(start, end + 1).map(row => row[spot]);
