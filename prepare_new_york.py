@@ -131,6 +131,61 @@ def transfer_score(sites, targets, shore, new_features, new_targets, folds):
     return {"correlation": mean(scores), "mae": mean(errors)}
 
 
+def build_atlas(locations, dates, speeds, boundary, shore, terrain, cover, *, is_ny, geography=None, annual_estimates=None):
+    if geography is None:
+        geography = summarize_sites(locations, cover, terrain)
+    years = defaultdict(list)
+    for date, row in zip(dates, speeds):
+        years[date[:4]].append(row)
+    generation = annual_generation(years)
+    features = geographic_features(locations, geography, shore, regional_shore_distance)
+    folds = geographic_folds(locations)
+    typical = list(map(mean, zip(*generation, *(annual_estimates or {}).values())))
+    training_targets = typical if annual_estimates is not None else None
+    comparisons = compare_geographic_models(features, generation, folds, training_targets=training_targets)
+    best = max(comparisons, key=lambda mask: (comparisons[mask]["correlation"], -comparisons[mask]["mae"]))
+    transfer = None
+    if is_ny:
+        nj_locations, nj_years = load_annual_readings()
+        if not years.keys() <= nj_years.keys():
+            raise ValueError("New Jersey must cover every year in the transfer test.")
+        matched_years = {year: nj_years[year] for year in years}
+        transfer = transfer_score(nj_locations, annual_generation(matched_years), shore, features, generation, folds)
+    grid = (0.05, 0.065, 45) if is_ny else (0.025, 0.035, 25)
+    site_geography = summarize_sites(build_candidates(locations, boundary, *grid), cover, terrain, skip_missing=True)
+    candidate_sites = [[*geo["location"], geo["terrain_elevation"]] for geo in site_geography]
+    candidates = geographic_features(candidate_sites, site_geography, shore, regional_shore_distance)
+    recommendations = shortlist(features, candidates, typical, 30 if is_ny else 15)
+
+    scores = {}
+    for year, rows in years.items():
+        target = [mean(speed ** 3 for speed in values) for values in zip(*rows)]
+        values = [None] * len(locations)
+        for train, test in folds:
+            predictions = linear_regression([locations[i] for i in train], [target[i] for i in train],
+                                            [locations[i] for i in test])
+            for i, prediction in zip(test, predictions):
+                values[i] = round(prediction, 4)
+        scores[year] = values
+
+    if annual_estimates is not None:
+        selected = select_geographic_features(features, best)
+        for year in years:
+            for train, test in folds:
+                predictions = linear_regression([selected[i] for i in train], [typical[i] for i in train],
+                                                [selected[i] for i in test])
+                for index, prediction in zip(test, predictions):
+                    scores[year][index] = round(max(0, prediction / 3), 4)
+
+    actual_mean = list(map(mean, zip(*generation)))
+    result = {"archive": {"locations": locations, "dates": dates, "speeds": speeds},
+              "boundary": boundary, "shorelines": shore, "terrain": terrain_bundle(terrain),
+              "geography": geography, "comparisons": comparisons, "recommendations": recommendations,
+              "scores": scores, "defaultMask": NJ_WINNER if is_ny else best, "bestMask": best, "transfer": transfer,
+              "candidateCount": len(candidates), "shoreCorrelation": rank_correlation([f[3] for f in features], actual_mean)}
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("archive", "states", "coastline", "terrain", "land_cover"):
@@ -144,54 +199,17 @@ def main():
     shore = load_shore(args.coastline)
     terrain = read_terrain_tiff(args.terrain)
     cover = read_land_cover(args.land_cover)
-    geography = summarize_sites(locations, cover, terrain)
-    years = defaultdict(list)
-    for date, row in zip(dates, speeds):
-        years[date[:4]].append(row)
-    generation = annual_generation(years)
-    features = geographic_features(locations, geography, shore, regional_shore_distance)
-    folds = geographic_folds(locations)
-    comparisons = compare_geographic_models(features, generation, folds)
-    best = max(comparisons, key=lambda mask: (comparisons[mask]["correlation"], -comparisons[mask]["mae"]))
-    transfer = None
-    if is_ny:
-        nj_locations, nj_years = load_annual_readings()
-        if list(nj_years) != list(years):
-            raise ValueError("The archives must span the same years.")
-        transfer = transfer_score(nj_locations, annual_generation(nj_years), shore, features, generation, folds)
-    grid = (0.05, 0.065, 45) if is_ny else (0.025, 0.035, 25)
-    site_geography = summarize_sites(build_candidates(locations, boundary, *grid), cover, terrain, skip_missing=True)
-    candidate_sites = [[*geo["location"], geo["terrain_elevation"]] for geo in site_geography]
-    candidates = geographic_features(candidate_sites, site_geography, shore, regional_shore_distance)
-    recommendations = shortlist(features, candidates, list(map(mean, zip(*generation))), 30 if is_ny else 15)
-
-    scores = {}
-    for year, rows in years.items():
-        target = [mean(speed ** 3 for speed in values) for values in zip(*rows)]
-        values = [None] * len(locations)
-        for train, test in folds:
-            predictions = linear_regression([locations[i] for i in train], [target[i] for i in train],
-                                            [locations[i] for i in test])
-            for i, prediction in zip(test, predictions):
-                values[i] = round(prediction, 4)
-        scores[year] = values
-
-    typical = list(map(mean, zip(*generation)))
-    result = {"archive": {"locations": locations, "dates": dates, "speeds": speeds},
-              "boundary": boundary, "shorelines": shore, "terrain": terrain_bundle(terrain),
-              "geography": geography, "comparisons": comparisons, "recommendations": recommendations,
-              "scores": scores, "defaultMask": NJ_WINNER if is_ny else best, "bestMask": best, "transfer": transfer,
-              "candidateCount": len(candidates), "shoreCorrelation": rank_correlation([f[3] for f in features], typical)}
+    result = build_atlas(locations, dates, speeds, boundary, shore, terrain, cover, is_ny=is_ny)
     filename, variable = ("new-york-atlas.js", "newYorkAtlas") if is_ny else ("connecticut-atlas.js", "connecticutAtlas")
     (DOCS / filename).write_text(
         f"window.{variable} = " + json.dumps(result, separators=(",", ":"), allow_nan=False) + ";\n", encoding="utf-8"
     )
-    print(f"{args.state}: {len(locations)} archive sites, {len(candidates)} candidate locations, folds {[len(test) for _, test in folds]}")
+    print(f"{args.state}: {len(locations)} archive sites, {result['candidateCount']} candidate locations, folds {[len(test) for _, test in geographic_folds(locations)]}")
     print(f"Shore distance association: {result['shoreCorrelation']:.3f}")
-    print(f"Best {args.state} combination {best}: {comparisons[best]}")
+    print(f"Best {args.state} combination {result['bestMask']}: {result['comparisons'][result['bestMask']]}")
     if is_ny:
-        print(f"NJ inputs fit on NY: {comparisons[NJ_WINNER]}")
-        print(f"NJ coefficients applied to NY: {transfer}")
+        print(f"NJ inputs fit on NY: {result['comparisons'][NJ_WINNER]}")
+        print(f"NJ coefficients applied to NY: {result['transfer']}")
 
 
 if __name__ == "__main__":

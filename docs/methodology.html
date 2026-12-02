@@ -84,16 +84,19 @@
 
   <section class="card" id="new-york" aria-labelledby="new-york-title">
     <h2 id="new-york-title">Does the New Jersey model work in New York?</h2>
-    <p>We used 84 New York Open-Meteo locations with the same 2020–2024 daily mean wind at 100 m. The original 34 sites were joined by 14 more within 25 km of the ocean coast and 36 farther inland. New sites were chosen to fill gaps in the existing sample. We held out four geographic blocks of 21 sites. New York shore distance uses Natural Earth’s ocean coastline, including Long Island Sound. The transfer test refits New Jersey with that same coastline definition before applying its coefficients to New York. The model’s terrain inputs come from USGS 3DEP at about 1 km spacing. It uses the 2020 Annual NLCD layer sampled at roughly 400–560 m spacing within 5 km of each site. <a href="https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-coastline/">Natural Earth coastline</a></p>
+    <p>New York uses 728 distinct Open-Meteo weather grid cells with complete UTC daily mean winds at 100 m for 2024. We filled sampling gaps on land and deduplicated locations using the grid centers returned by the API. The average distance to the nearest sample is 10.99 km at requested coordinates and 9.91 km at the returned grid centers. The model holds out four geographic blocks of 182 sites. The transfer test trains on New Jersey’s 2024 data and applies those coefficients to New York. Both states use the same Natural Earth coastline for that test. Terrain inputs come from USGS 3DEP, and land-cover inputs use the 2020 Annual NLCD within 5 km of each location. <a href="https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-coastline/">Natural Earth coastline</a></p>
     <div class="table-scroll"><table>
-      <thead><tr><th scope="col">Test</th><th scope="col">Held-out rank correlation</th><th scope="col">Generation MAE (MWh/year)</th></tr></thead>
+      <thead><tr><th scope="col">2024 test</th><th scope="col">Held-out rank correlation</th><th scope="col">Generation MAE (MWh/year)</th></tr></thead>
       <tbody>
-        <tr><th scope="row">New Jersey coefficients applied directly to New York</th><td>+0.047</td><td>5,370</td></tr>
-        <tr><th scope="row">New Jersey’s five inputs refitted in New York</th><td>−0.489</td><td>1,889</td></tr>
-        <tr><th scope="row">Best New York ranking tested (latitude, ground elevation, relative elevation, and land cover)</th><td>+0.421</td><td>1,093</td></tr>
+        <tr><th scope="row">New Jersey coefficients applied directly to New York</th><td>−0.012</td><td>5,776</td></tr>
+        <tr><th scope="row">New Jersey’s five inputs refitted in New York</th><td>+0.042</td><td>1,127</td></tr>
+        <tr><th scope="row">Best New York ranking tested (latitude, ground elevation, relative elevation, and land cover)</th><td>+0.509</td><td>817</td></tr>
       </tbody>
     </table></div>
-    <p>Shore distance and generation had a rank correlation of −0.03 in the New York sample. The New York model is exploratory. Its best inputs were selected using these same holdouts, and 84 sites cover a much larger area in New York than in New Jersey. Its map recommendations come from 4,244 candidates on a roughly 5 km grid near archive sites, with candidates 3–45 km from the closest site and at least 30 km between recommendations.</p>
+    <p>Shore distance and estimated generation had a rank correlation of +0.26 in the 2024 New York sample. We used the same holdouts to choose and score the best input combination, so the result is exploratory. The model ranks 3,623 unsampled candidates on a roughly 5 km grid. Candidates are 3–45 km from the closest sample, and recommendations are at least 30 km apart. Recommendations estimate mean annual generation over the 2020–2024 training period for the example turbine.</p>
+    <h3>Synthetic annual generation</h3>
+    <p>For each New York site and each year from 2020 through 2023, the synthetic annual value blends 75% of that site’s real 2024 wind-derived generation with 25% of the corresponding year’s generation from the original New York pilot. The pilot component uses the four closest pilot sites, weighted by inverse squared distance. These estimates apply to the example 3 MW turbine.</p>
+    <p>The model fits the per-site mean of the four synthetic values and the 2024 value. In each holdout, it fits that mean using training sites and checks predictions against generation from real 2024 winds at held-out sites. The annual view and CSV label the synthetic values. Daily wind and custom nearby-wind pins use 2024.</p>
   </section>
 
   <section class="card" id="connecticut" aria-labelledby="connecticut-title">

@@ -33,6 +33,9 @@ const defaultScenario = turbineModel.defaults;
 
 function createAtlas(data) {
     const { locations, dates, speeds } = data.archive;
+    const { annualEstimates } = data;
+    const modelYears = new Set(dates.map(date => date.slice(0, 4)));
+    const isSynthetic = year => Object.hasOwn(annualEstimates ?? {}, year);
     const firstDate = dates[0];
     const lastDate = dates.at(-1);
     const { boundary, shorelines } = data;
@@ -74,8 +77,16 @@ function createAtlas(data) {
     }).join(" ");
     const { average, summarizeWind, averageSiteStats, groupByYear, nearestSites, estimateAnnual } = turbineModel;
     const dailyByYear = groupByYear(dates, speeds);
-    const averageNearestKm = average(locations.map((location, index) =>
-        nearestSites(location, locations, index)[0].distance * 111.195));
+    const averageNearestKm = average(locations.map(([lat, lon], index) => {
+        const scale = Math.cos(lat * Math.PI / 180);
+        let nearest = Infinity;
+        locations.forEach(([otherLat, otherLon], otherIndex) => {
+            if (index !== otherIndex) {
+                nearest = Math.min(nearest, Math.hypot(lat - otherLat, (lon - otherLon) * scale));
+            }
+        });
+        return nearest * 111.195;
+    }));
     function percentileRanks(scores) {
         const available = scores.filter(Number.isFinite);
         return scores.map(score => {
@@ -93,13 +104,19 @@ function createAtlas(data) {
         const stats = locations.map((_, index) => {
             const values = rows.map(row => row[index]).filter(Number.isFinite);
             const site = summarizeWind(values, rows.length);
-            return site && { ...site, score: average(values.map(speed => speed ** 3)) };
+            return site && { ...site, score: annualEstimates ? site.fullLoadHours : average(values.map(speed => speed ** 3)) };
         });
         annualSiteStats.set(year, stats);
         const scores = stats.map(site => site?.score ?? null);
         annualScores.set(year, { scores, percentiles: percentileRanks(scores) });
         const predicted = data.scores[year];
-        annualPredictions.set(year, { scores: predicted, percentiles: percentileRanks(predicted) });
+        if (predicted) annualPredictions.set(year, { scores: predicted, percentiles: percentileRanks(predicted) });
+    }
+
+    for (const [year, generation] of Object.entries(annualEstimates ?? {})) {
+        const scores = generation.map(mwh => mwh / 3);
+        annualSiteStats.set(year, scores.map(fullLoadHours => ({ fullLoadHours })));
+        annualScores.set(year, { scores, percentiles: percentileRanks(scores) });
     }
 
     function averageAnnualScores(byYear) {
@@ -111,11 +128,13 @@ function createAtlas(data) {
     }
 
     const longTermPrediction = averageAnnualScores(annualPredictions);
-    const longTermHistorical = averageAnnualScores(annualScores);
-    const archivePeriod = `${firstDate.slice(0, 4)}–${lastDate.slice(0, 4)}`;
+    const historicalYears = [...modelYears];
+    const longTermHistorical = averageAnnualScores(new Map(historicalYears.map(year => [year, annualScores.get(year)])));
+    const archivePeriod = historicalYears.length === 1 ? historicalYears[0]
+        : `${historicalYears[0]}–${historicalYears.at(-1)}`;
 
     const longTermSiteStats = locations.map((_, index) =>
-        averageSiteStats(Array.from(annualSiteStats.values(), stats => stats[index])));
+        averageSiteStats(historicalYears.map(year => annualSiteStats.get(year)[index])));
     const terrain = data.terrain;
     const terrainBytes = Uint8Array.from(atob(terrain.encoded), character => character.charCodeAt(0));
     const terrainValues = new DataView(terrainBytes.buffer);
@@ -131,7 +150,7 @@ function createAtlas(data) {
     function estimateAt(x, y) {
         const location = [maxLat - (y - padding) / 100, minLon + (x - padding) / (longitudeScale * 100)];
         const neighbors = nearestSites(location, locations);
-        const annual = Array.from(dailyByYear.values(), rows => estimateAnnual(rows, neighbors));
+        const annual = historicalYears.map(year => estimateAnnual(dailyByYear.get(year), neighbors));
         return { x, y, neighbors, location, elevation: terrainElevation(location), shore: distanceToShore(location), stats: averageSiteStats(annual) };
     }
 
@@ -147,9 +166,15 @@ function createAtlas(data) {
     return {
         ...data, locations, dates, speeds, firstDate, lastDate, comparisons, defaultMask, recommendations, averageNearestKm,
         shoreDistances, project, width, height, outline, annualSiteStats, annualScores, longTermPrediction,
-        longTermHistorical, longTermSiteStats, archivePeriod, estimateAt,
+        longTermHistorical, longTermSiteStats, archivePeriod, estimateAt, isSynthetic,
     };
 }
+
+const atlasStates = [
+    { id: "ny", name: "New York", label: [43.15, -75.1] },
+    { id: "nj", name: "New Jersey", label: [40.1, -74.7] },
+    { id: "ct", name: "Connecticut", label: [41.57, -72.72] },
+];
 
 function loadAtlas(state) {
     if (state === "ct") return createAtlas({ ...window.connecticutAtlas, id: "ct", name: "Connecticut" });
@@ -164,6 +189,6 @@ function loadAtlas(state) {
 }
 
 export {
-    atlasContext, useAtlas, loadAtlas, formatDate, coordinates, factorDefinitions, factorKeys,
+    atlasContext, useAtlas, atlasStates, loadAtlas, formatDate, coordinates, factorDefinitions, factorKeys,
     defaultScenario, shoreLabel, wholeNumber, dollars, elevationLabel, percentileLabel,
 };

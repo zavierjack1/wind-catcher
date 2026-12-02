@@ -1,8 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { RegionalHome } from "./RegionalHome.jsx";
 import { GenerationChart, YearChart } from "./Charts.jsx";
 import {
-    atlasContext, loadAtlas, useAtlas, formatDate, coordinates, factorDefinitions, factorKeys,
+    atlasContext, atlasStates, loadAtlas, useAtlas, formatDate, coordinates, factorDefinitions, factorKeys,
     defaultScenario, shoreLabel, wholeNumber, dollars, elevationLabel, percentileLabel,
 } from "./atlas-model.js";
 
@@ -28,7 +29,7 @@ function Stats({ stats, scenario, elevation }) {
 }
 
 function ModelControls({ mask, model, onChange }) {
-    const { id } = useAtlas();
+    const { id, annualEstimates } = useAtlas();
     return <div className="model-controls">
         <fieldset className="factor-inputs">
             <legend>Model inputs</legend>
@@ -38,7 +39,7 @@ function ModelControls({ mask, model, onChange }) {
                     onChange={() => onChange(mask ^ bit)} /> {factorDefinitions[factor].label}{bit >= 16 ? " (5 km)" : ""}</label>;
             })}
         </fieldset>
-        <p>{id === "ny" ? "Starts with New Jersey’s highest-ranked inputs, refitted on New York data." : "Starts with the model that ranks held-out sites best. Change any input to compare."}</p>
+        <p>{annualEstimates ? "Starts with New York’s highest-ranked inputs. The model trains on 2020–2024 annual generation and is checked against real 2024 data." : id === "ny" ? "Starts with New Jersey’s highest-ranked inputs, refitted on New York data." : "Starts with the model that ranks held-out sites best. Change any input to compare."}</p>
         <p id="generation-model-results" aria-live="polite">Held-out rank correlation: {model.correlation.toFixed(3)} · Average generation error: {wholeNumber.format(model.mae)} MWh/year (3 MW baseline)</p>
     </div>;
 }
@@ -169,11 +170,11 @@ function CoordinatesEntry({ pin, onSubmit }) {
 }
 
 function SampleRank({ spot }) {
-    const { longTermPrediction, longTermHistorical, locations } = useAtlas();
+    const { longTermPrediction, longTermHistorical, locations, annualEstimates } = useAtlas();
     const estimated = Math.round(longTermPrediction.percentiles[spot]);
     const historical = Math.round(longTermHistorical.percentiles[spot]);
     return <section className="prediction" aria-label="Model estimate compared with historical wind">
-        {[["Long-term model estimate", estimated, "model-rank"], ["Historical wind", historical, "archive-rank"]].map(([label, value, id]) =>
+        {[["Long-term model estimate", estimated, "model-rank"], [annualEstimates ? "2024 generation" : "Historical wind", historical, "archive-rank"]].map(([label, value, id]) =>
             <div key={id} className={id === "archive-rank" ? "rank-row historical" : "rank-row"}>
                 <label htmlFor={id}>{label}</label><output>{percentileLabel(value)}</output><meter id={id} min="0" max="100" value={value} />
             </div>)}
@@ -181,7 +182,9 @@ function SampleRank({ spot }) {
         <p aria-live="polite">{estimated === historical ? "The model and historical wind put this site at the same rank."
             : `The model ranked this site ${estimated > historical ? "higher" : "lower"} than the historical wind data did.`}</p>
         <details><summary>How the estimate works</summary>
-            <p>This benchmark uses coordinates and elevation. Each site’s region was held out. The map averages the five yearly estimates and compares them with the historical average.</p>
+            <p>{annualEstimates
+                ? "The default model estimates annual generation using training sites outside this site’s region. The comparison uses generation estimated from real 2024 winds."
+                : "This benchmark uses coordinates and elevation. Each site’s region was held out. The map averages the five yearly estimates and compares them with the historical average."}</p>
             <dl><div><dt>Estimated score</dt><dd>{longTermPrediction.scores[spot].toFixed(1)}</dd></div>
                 <div><dt>Historical score</dt><dd>{longTermHistorical.scores[spot].toFixed(1)}</dd></div></dl>
         </details>
@@ -213,7 +216,7 @@ function Comparison({ saved, current, scenario, clear }) {
 function App({ setState }) {
     const { id, name, archive, locations, dates, speeds, firstDate, lastDate, comparisons, defaultMask, bestMask, averageNearestKm,
         transfer, recommendations, shoreDistances, project, annualSiteStats, annualScores, longTermPrediction,
-        longTermSiteStats, archivePeriod, estimateAt } = useAtlas();
+        longTermSiteStats, archivePeriod, estimateAt, isSynthetic, annualEstimates } = useAtlas();
     const defaultDay = Math.max(0, dates.indexOf("2024-03-15"));
     const [mode, setMode] = useState("prediction");
     const [day, setDay] = useState(defaultDay);
@@ -233,11 +236,12 @@ function App({ setState }) {
     const wind = mode === "wind";
     const pin = prediction && selection ? (selection.rank ? sites[selection.rank - 1] : selection) : null;
     const year = wind ? dates[day].slice(0, 4) : yearChoice;
+    const simulated = !prediction && isSynthetic(year);
     const annual = prediction ? longTermPrediction : annualScores.get(year);
     const readings = wind ? speeds[day] : annual.percentiles;
     const value = wind ? readings[spot] : annual.scores[spot];
     const readSite = index => ({
-        period: prediction ? `${archivePeriod} historical average` : `${year} historical data`,
+        period: prediction ? `${archivePeriod} historical wind` : `${year} ${simulated ? "synthetic generation" : "historical wind"}`,
         stats: prediction ? longTermSiteStats[index] : annualSiteStats.get(year)[index],
     });
     const location = pin?.location ?? locations[spot];
@@ -259,37 +263,41 @@ function App({ setState }) {
     };
 
     return <>
-        <header><div className="brand"><span className="pinwheel" aria-hidden="true">✿</span> Wind Catcher</div><span>{name} wind atlas</span></header>
+        <header><div className="brand"><span className="pinwheel" aria-hidden="true">✿</span> Wind Catcher</div><a className="atlas-home-link" href={window.location.pathname}>← Live wind map</a></header>
         <main>
             <section className="intro">
                 <div className="tag"><span></span> HISTORICAL WIND EXPLORER</div><h1>Catch the <em>wind.</em></h1>
                 <p>Explore where a wind turbine could do well in {name}. Start with predicted sites between the archive dots, then compare them under the same turbine and sale price.</p>
                 <div className="data-actions">
-                    <button className="data-action" type="button" onClick={() => window.downloadWindCsv(archive, id)}>Download raw model data (CSV)</button>
+                    <button className="data-action" type="button" onClick={() => window.downloadWindCsv(archive, id)}>{annualEstimates ? "Download real 2024 data (CSV)" : "Download raw model data (CSV)"}</button>
+                    {annualEstimates && <button className="data-action" type="button" onClick={() => window.downloadAnnualEstimates(locations, annualEstimates)}>Download synthetic annual generation (CSV)</button>}
                     <a className="data-action" href={page("custom-data.html")}>Try your own data</a><a className="data-action" href={page("methodology.html")}>Methodology</a>
                 </div>
             </section>
             <div className="dashboard">
                 <section className="card map-card" aria-labelledby="map-title">
-                    <div className="card-top"><div><h2 id="map-title">{prediction ? "Long-term wind-energy potential" : wind ? "Wind map" : "Wind-energy potential"}</h2>
-                        <p>{wind ? "Daily average at 100 m above ground" : `${prediction ? archivePeriod : year} · Darker dots rank higher for wind-energy potential.`}</p></div>
+                    <div className="card-top"><div><h2 id="map-title">{prediction ? (annualEstimates ? "Modeled annual generation" : "Long-term wind-energy potential") : wind ? "Wind map" : "Wind-energy potential"}</h2>
+                        <p>{wind ? "Daily average at 100 m above ground" : `${prediction && annualEstimates ? "2020–2024 training period" : prediction ? archivePeriod : year} · Darker dots rank higher for wind-energy potential.`}</p></div>
                         <div className="atlas-coverage">
                             <span className="pill">{locations.length} spots</span>
-                            <span className="pill">Avg. nearest site: {averageNearestKm.toFixed(1)} km</span>
+                            <span className="pill">Avg. nearest site: {averageNearestKm.toFixed(annualEstimates ? 2 : 1)} km</span>
                         </div></div>
                     <div className="view-controls atlas-view-controls"><label htmlFor="atlas-state">State</label>
                         <select id="atlas-state" value={id} onChange={event => setState(event.target.value)}>
-                            <option value="nj">New Jersey</option><option value="ny">New York</option><option value="ct">Connecticut</option>
+                            {atlasStates.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                         </select>
                         <label htmlFor="map-view">Map view</label><select id="map-view" value={mode} onChange={event => setMode(event.target.value)}>
                         <option value="wind">Daily wind speed</option><option value="energy">Annual energy potential</option><option value="prediction">Model predictions</option>
                     </select></div>
+                    {annualEstimates && <p className="map-instructions" role="status">{simulated
+                        ? `${year} shows synthetic annual generation anchored to 2024.`
+                        : wind ? "Daily wind is available for 2024." : "The model combines real 2024 generation with synthetic annual estimates for 2020–2023. Validation uses real 2024 at held-out sites."}</p>}
                     {!wind && <ModelControls mask={mask} model={model} onChange={changeModel} />}
                     {!wind && transfer && <div className="model-controls ny-transfer">
-                        <p>New York’s results are preliminary. Its sampling density is lower than New Jersey’s.</p>
-                        <p>New Jersey’s five inputs, refitted in New York: <strong>{comparisons[defaultMask].correlation.toFixed(3)}</strong> rank correlation · {wholeNumber.format(comparisons[defaultMask].mae)} MWh/year error.</p>
+                        <p>New Jersey to New York comparison{annualEstimates ? " scored against 2024" : ""}.</p>
+                        <p>New Jersey’s five inputs, refitted in New York: <strong>{comparisons[31].correlation.toFixed(3)}</strong> rank correlation · {wholeNumber.format(comparisons[31].mae)} MWh/year error.</p>
                         <p>New Jersey coefficients applied directly to New York: <strong>{transfer.correlation.toFixed(3)}</strong> · {wholeNumber.format(transfer.mae)} MWh/year error.</p>
-                        <button type="button" className="data-action" onClick={() => changeModel(bestMask)}>Use New York’s best-ranked inputs</button>
+                        {mask !== bestMask && <button type="button" className="data-action" onClick={() => changeModel(bestMask)}>Use New York’s best-ranked inputs</button>}
                     </div>}
                     {prediction && <p className="map-instructions">Pick model inputs to move the stars. Click inside {name} or enter coordinates for a nearby-wind estimate.</p>}
                     <WindMap key={mode} {...{ mode, readings, spot, pin, sites, selectSpot, selectPin, plot, outlineRef, scenario, readSite }} />
@@ -308,7 +316,7 @@ function App({ setState }) {
                     </div>}
                     {mode === "energy" && <>
                         <div className="view-controls" id="annual-controls"><label htmlFor="energy-year">Year</label>
-                            <select id="energy-year" value={yearChoice} onChange={event => setYear(event.target.value)}>{[...annualSiteStats.keys()].map(y => <option key={y}>{y}</option>)}</select></div>
+                            <select id="energy-year" value={yearChoice} onChange={event => setYear(event.target.value)}>{[...annualSiteStats.keys()].sort().map(y => <option key={y} value={y}>{y}{isSynthetic(y) ? " · Synthetic" : ""}</option>)}</select></div>
                         <GenerationChart year={year} mask={mask} model={model} spot={spot} ratedPower={scenario.ratedPower} onSelect={selectSpot} />
                     </>}
                     {prediction && <CoordinatesEntry pin={pin} onSubmit={(latitude, longitude) => {
@@ -335,22 +343,23 @@ function App({ setState }) {
                             <option value="" disabled>Select a sampled spot</option>
                             {locations.map((site, index) => <option value={index} key={index}>Spot {index + 1} · {coordinates(site)}</option>)}
                         </select>
-                        {!prediction && <><div className="reading"><strong>{value === null ? "—" : value.toFixed(1)}</strong> <span>{wind ? "m/s" : "potential score"}</span></div>
-                            <p>{wind ? formatDate(dates[day]) : value === null ? year : `${year} · ${percentileLabel(Math.round(readings[spot]))}`}</p>
-                            {!wind && <p>Higher scores indicate more wind-energy potential. The score is based on daily wind speed at 100 m.</p>}</>}
+                        {!prediction && <><div className="reading"><strong>{value === null ? "—" : value.toFixed(1)}</strong> <span>{wind ? "m/s" : annualEstimates ? "full-load hours" : "potential score"}</span></div>
+                            <p>{wind ? formatDate(dates[day]) : value === null ? year : `${year}${simulated ? " synthetic" : ""} · ${percentileLabel(Math.round(readings[spot]))}`}</p>
+                            {!wind && !annualEstimates && <p>Higher scores indicate more wind-energy potential. The score is based on daily wind speed at 100 m.</p>}</>}
                         {prediction && !pin && <SampleRank spot={spot} />}
                         {pin && <><p aria-live="polite">{pin.rank
                             ? "The selected geographic model estimates annual generation directly from the checked inputs."
                             : `Wind predicted from nearby archive spots ${pin.neighbors.map(site => site.index + 1).join(", ")}. Closer spots count more.`}</p>
                             <button className="clear-pin" type="button" onClick={() => { setSelection(null); locationInput.current.focus(); }}>Clear pin</button></>}
                         <dl aria-label="Turbine estimates" aria-live="polite"><Stats stats={stats} scenario={scenario} /></dl>
-                        <p>{pin ? `${archivePeriod} ${pin.rank ? "geographic model estimate" : "estimate from nearby sites"}` : readSite(spot).period}</p>
-                        <p>Estimates use daily mean winds at 100 m and the turbine settings below the map.</p>
+                        <p>{pin?.rank && annualEstimates ? "2020–2024 model estimate" : pin
+                            ? `${archivePeriod} ${pin.rank ? "geographic model estimate" : "estimate from nearby sites"}` : readSite(spot).period}</p>
+                        <p>{simulated ? "Generation scales with the turbine size below the map." : "Estimates use daily mean winds at 100 m and the turbine settings below the map."}</p>
                         {prediction && <button ref={saveButton} className="clear-pin" type="button" disabled={!stats || saved?.key === current.key}
                             onClick={() => setSaved(current)}>{saved ? "Replace comparison site" : "Save as comparison site"}</button>}
                         <dl><div><dt>Ground elevation</dt><dd>{elevation}</dd></div><div><dt>Atlantic shore distance</dt><dd>{shore}</dd></div><div><dt>Coordinates</dt><dd>{coordinates(location)}</dd></div></dl>
                     </section>
-                    {!prediction && <YearChart year={year} day={day} spot={spot} highlight={wind} />}
+                    {!prediction && !simulated && <YearChart year={year} day={day} spot={spot} highlight={wind} />}
                 </aside>
             </div>
             {prediction && saved && <Comparison saved={saved} current={current} scenario={scenario} clear={() => { setSaved(null); requestAnimationFrame(() => saveButton.current?.focus()); }} />}
@@ -362,10 +371,17 @@ function App({ setState }) {
 function WindCatcher() {
     const [state, setState] = useState(() => {
         const requested = new URLSearchParams(window.location.search).get("state");
-        return ["ny", "ct"].includes(requested) ? requested : "nj";
+        return atlasStates.some(region => region.id === requested) ? requested : null;
     });
-    const atlas = useMemo(() => loadAtlas(state), [state]);
-    return <atlasContext.Provider value={atlas}><App key={state} setState={setState} /></atlasContext.Provider>;
+    const atlas = useMemo(() => state && loadAtlas(state), [state]);
+    if (!atlas) return <RegionalHome />;
+    const selectState = next => {
+        const url = new URL(window.location.href);
+        url.searchParams.set("state", next);
+        if (url.protocol !== "file:") window.history.replaceState(null, "", url.href);
+        setState(next);
+    };
+    return <atlasContext.Provider value={atlas}><App key={state} setState={selectState} /></atlasContext.Provider>;
 }
 
 createRoot(document.getElementById("root")).render(<WindCatcher />);

@@ -16,3 +16,6 @@ __pycache__/
 
 # Frontend dependencies
 /node_modules/
+
+# Local state expansion downloads and model results
+/.wind-catcher/

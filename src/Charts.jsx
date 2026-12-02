@@ -4,7 +4,7 @@ import { useAtlas, factorDefinitions, factorKeys, wholeNumber } from "./atlas-mo
 const coverLabels = { water: "Open water", forest: "Forest", developed: "Developed land", wetland: "Wetland", open: "Open land" };
 
 export function GenerationChart({ year, mask, model, spot, ratedPower, onSelect }) {
-    const { id, locations, shoreDistances, geography, annualSiteStats, archivePeriod, shoreCorrelation, name } = useAtlas();
+    const { id, locations, shoreDistances, geography, annualSiteStats, archivePeriod, shoreCorrelation, name, isSynthetic } = useAtlas();
     const methodologySection = { nj: "factor-ranking", ny: "new-york", ct: "connecticut" }[id];
     const factors = model.ranking.length ? model.ranking
         : [{ factor: factorKeys[Math.log2(mask)] }];
@@ -46,7 +46,7 @@ export function GenerationChart({ year, mask, model, spot, ratedPower, onSelect 
                 {Object.entries(coverLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
             </select>
         </div>}
-        <p id="elevation-chart-period">{year} · {ratedPower} MW example turbine · One dot per site</p>
+        <p id="elevation-chart-period">{year}{isSynthetic(year) ? " synthetic generation" : ""} · {ratedPower} MW example turbine · One dot per site</p>
         <svg id="elevation-chart" viewBox="0 0 460 260" role="img" aria-labelledby="elevation-chart-title" aria-describedby="elevation-chart-period elevation-chart-selection">
             <g id="elevation-chart-grid" aria-hidden="true">
                 {[0, 1, 2, 3, 4].map(tick => {

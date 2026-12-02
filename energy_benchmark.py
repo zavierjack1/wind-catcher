@@ -169,14 +169,15 @@ def run_shore_benchmark(locations, folds, geography):
     return comparisons
 
 
-def evaluate_generation_model(features, generation, folds):
+def evaluate_generation_model(features, generation, folds, *, training_targets=None):
     errors = []
     correlations = []
     for train, test in folds:
         for values in generation:
             actual = [values[i] for i in test]
+            targets = values if training_targets is None else training_targets
             predicted = linear_regression(
-                [features[i] for i in train], [values[i] for i in train],
+                [features[i] for i in train], [targets[i] for i in train],
                 [features[i] for i in test],
             )
             errors.extend(abs(a - p) for a, p in zip(actual, predicted))
@@ -184,13 +185,13 @@ def evaluate_generation_model(features, generation, folds):
     return mean(correlations), mean(errors)
 
 
-def compare_geographic_models(rows, generation, folds):
+def compare_geographic_models(rows, generation, folds, *, training_targets=None):
     factors = ("latitude", "longitude", "elevation", "shore", "relativeElevation", "landCover")
     comparisons = {}
     for mask in range(1, 1 << len(factors)):
         included = [i for i in range(len(factors)) if mask & (1 << i)]
         features = select_geographic_features(rows, mask)
-        correlation, error = evaluate_generation_model(features, generation, folds)
+        correlation, error = evaluate_generation_model(features, generation, folds, training_targets=training_targets)
         ranking = [
             {"factor": factors[i], "impact": round(correlation - comparisons[mask ^ (1 << i)]["correlation"], 4)}
             for i in included if mask ^ (1 << i)

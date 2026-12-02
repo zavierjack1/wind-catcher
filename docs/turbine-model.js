@@ -67,7 +67,7 @@ const turbineModel = (() => {
         return summarizeWind(winds, rows.length);
     }
 
-    return { defaults, average, summarizeWind, averageSiteStats, groupByYear, nearestSites, estimateAnnual };
+    return { defaults, powerFraction, average, summarizeWind, averageSiteStats, groupByYear, nearestSites, estimateAnnual };
 })();
 
 if (typeof module !== "undefined") module.exports = turbineModel;

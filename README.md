@@ -10,9 +10,9 @@ cd wind-catcher
 open docs/index.html
 ```
 
-On Windows or Linux, open `docs/index.html` in your browser. The demo works offline. You only need a browser.
+On Windows or Linux, open `docs/index.html` in your browser. The bundled models, state cards, and map pins work offline. With an internet connection, the homepage fetches current 100 m wind from Open-Meteo every 15 minutes and estimates session revenue for the displayed turbines at $50/MWh.
 
-Switch the **State** selector to **New York** to see the 84-site pilot. It starts with New Jersey’s five inputs refitted on New York data. The atlas shows that result alongside a direct transfer test, and you can switch to New York’s best-ranked inputs. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
+Choose **Explore model** on the **New York** card to explore 728 sites with complete 2024 Open-Meteo data and an average nearest-site distance of 10.99 km. The atlas starts with New York’s highest-ranked model inputs and shows how New Jersey’s model performed on the same year. The annual view includes labeled synthetic generation for 2020–2023, anchored to 2024. New York’s model fits the five-year mean annual generation and is evaluated against real 2024 wind-derived generation at held-out locations. The daily view and custom wind pins use real 2024 data. Download the wind archive and synthetic annual generation separately from the atlas. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
 
 ## Develop the React atlas
 
@@ -50,3 +50,7 @@ node pin_benchmark.js
 python3 energy_benchmark.py
 node recommend_sites.js
 ```
+
+## TODO
+
+- Check where the Connecticut model’s top three picks rank against wind-derived annual generation in the southwest holdout. If they consistently miss the strongest sites, test upwind water exposure alongside shore distance and compare results across all four geographic holdouts.
