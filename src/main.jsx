@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { estimatePayback, paybackLabel } from "./turbine-cost.js";
 import { RegionalHome } from "./RegionalHome.jsx";
 import { GenerationChart, YearChart } from "./Charts.jsx";
 import {
@@ -30,6 +31,7 @@ function Stats({ stats, scenario, elevation }) {
 
 function ModelControls({ mask, model, onChange }) {
     const { id, annualEstimates } = useAtlas();
+    const topPicks = window.windTopPickValidation?.[id]?.[mask];
     return <div className="model-controls">
         <fieldset className="factor-inputs">
             <legend>Model inputs</legend>
@@ -41,6 +43,8 @@ function ModelControls({ mask, model, onChange }) {
         </fieldset>
         <p>{annualEstimates ? "Starts with New York’s highest-ranked inputs. The model trains on 2020–2024 annual generation and is checked against real 2024 data." : id === "ny" ? "Starts with New Jersey’s highest-ranked inputs, refitted on New York data." : "Starts with the model that ranks held-out sites best. Change any input to compare."}</p>
         <p id="generation-model-results" aria-live="polite">Held-out rank correlation: {model.correlation.toFixed(3)} · Average generation error: {wholeNumber.format(model.mae)} MWh/year (3 MW baseline)</p>
+        {topPicks && <p aria-live="polite"><strong>{topPicks[0]} of {topPicks[1]} top picks</strong> were in the highest-generating 10% of their held-out region.
+            <a className="inline-methodology" href={page("methodology.html#top-picks")}> How we checked</a></p>}
     </div>;
 }
 
@@ -246,6 +250,7 @@ function App({ setState }) {
     });
     const location = pin?.location ?? locations[spot];
     const stats = pin ? pin.stats : readSite(spot).stats;
+    const payback = estimatePayback(stats?.fullLoadHours * scenario.ratedPower, scenario.ratedPower, scenario.pricePerMWh);
     const elevation = elevationLabel(pin ? pin.elevation : location[2], Boolean(pin));
     const shore = shoreLabel(pin ? pin.shore : shoreDistances[spot]);
     const current = {
@@ -330,7 +335,9 @@ function App({ setState }) {
                                 onChange={event => changeScenario(event, "ratedPower")} onBlur={event => { if (!event.target.validity.valid) event.target.value = scenario.ratedPower; }} /></label>
                             <label>Sale price ($/MWh)<input type="number" min="0" max="1000" step="0.01" required defaultValue={scenario.pricePerMWh}
                                 onChange={event => changeScenario(event, "pricePerMWh")} onBlur={event => { if (!event.target.validity.valid) event.target.value = scenario.pricePerMWh; }} /></label>
-                        </div><p>One turbine. Revenue is before costs and losses.</p>
+                        </div><p>One turbine. Gross revenue is before costs and losses.</p>
+                        <p>Cost recovery assumes installation today, $1,968/kW installed, and $43/kW per year to operate. It excludes financing.
+                            <a className="inline-methodology" href={page("methodology.html#economics")}> Cost assumptions</a></p>
                     </details>
                 </section>
                 <aside className="side">
@@ -350,7 +357,10 @@ function App({ setState }) {
                             ? "The selected geographic model estimates annual generation directly from the checked inputs."
                             : `Wind predicted from nearby archive spots ${pin.neighbors.map(site => site.index + 1).join(", ")}. Closer spots count more.`}</p>
                             <button className="clear-pin" type="button" onClick={() => { setSelection(null); locationInput.current.focus(); }}>Clear pin</button></>}
-                        <dl aria-label="Turbine estimates" aria-live="polite"><Stats stats={stats} scenario={scenario} /></dl>
+                        <dl aria-label="Turbine estimates" aria-live="polite">
+                            <Stats stats={stats} scenario={scenario} />
+                            {!wind && <div><dt>Estimated cost recovery</dt><dd>{paybackLabel(payback)}</dd></div>}
+                        </dl>
                         <p>{pin?.rank && annualEstimates ? "2020–2024 model estimate" : pin
                             ? `${archivePeriod} ${pin.rank ? "geographic model estimate" : "estimate from nearby sites"}` : readSite(spot).period}</p>
                         <p>{simulated ? "Generation scales with the turbine size below the map." : "Estimates use daily mean winds at 100 m and the turbine settings below the map."}</p>

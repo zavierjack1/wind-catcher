@@ -202,24 +202,28 @@ def compare_geographic_models(rows, generation, folds, *, training_targets=None)
     return comparisons
 
 
+def new_jersey_folds(locations):
+    middle_lat = median(lat for lat, _, _ in locations)
+    middle_lon = median(lon for _, lon, _ in locations)
+    regions = [(lat >= middle_lat, lon >= middle_lon) for lat, lon, _ in locations]
+    return [
+        ([i for i, value in enumerate(regions) if value != region],
+         [i for i, value in enumerate(regions) if value == region])
+        for region in sorted(set(regions))
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--export", action="store_true", help="Update the atlas prediction data.")
     args = parser.parse_args()
     locations, annual_scores = load_archive()
-    middle_lat = median(lat for lat, _, _ in locations)
-    middle_lon = median(lon for _, lon, _ in locations)
-    regions = [(lat >= middle_lat, lon >= middle_lon) for lat, lon, _ in locations]
     models = {"Distance-weighted interpolation": distance_weighted, "Linear regression": linear_regression}
     errors = defaultdict(list)
     correlations = defaultdict(list)
 
     predictions = {year: [None] * len(locations) for year in annual_scores}
-    folds = [
-        ([i for i, value in enumerate(regions) if value != region],
-         [i for i, value in enumerate(regions) if value == region])
-        for region in sorted(set(regions))
-    ]
+    folds = new_jersey_folds(locations)
     for train_indices, test_indices in folds:
         train = [locations[i] for i in train_indices]
         test = [locations[i] for i in test_indices]
@@ -235,7 +239,7 @@ def main():
                 correlations[name].append(rank_correlation(actual, predicted))
 
     print(f"{len(locations)} locations, {len(annual_scores)} years, "
-          f"{len(set(regions))} held-out regions")
+          f"{len(folds)} held-out regions")
     print(f"{'Method':34} {'Spearman rank correlation':>25} {'Score MAE':>10}")
     for name in models:
         print(f"{name:34} {mean(correlations[name]):25.3f} {mean(errors[name]):10.1f}")

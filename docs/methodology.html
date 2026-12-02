@@ -99,6 +99,19 @@
     <p>The model fits the per-site mean of the four synthetic values and the 2024 value. In each holdout, it fits that mean using training sites and checks predictions against generation from real 2024 winds at held-out sites. The annual view labels the synthetic estimates. Download model data exports the real 2024 daily wind used by the daily view and custom nearby-wind pins.</p>
   </section>
 
+  <section class="card" id="top-picks" aria-labelledby="top-picks-title">
+    <h2 id="top-picks-title">How often does the model find the best sites?</h2>
+    <p>In each held-out region and evaluation year, we rank sites using a model trained outside that region. We take its top three picks and count how many fall in the top 10% by wind-derived annual generation in that holdout. We round the size of the top 10% up and include ties at the cutoff. The atlas shows the total hits and picks across holdouts for the selected input combination.</p>
+    <p>New Jersey and Connecticut are evaluated across 2020–2024. New York is evaluated against real 2024 generation, using a model trained with the same annual targets described above. This check uses sample sites that can be held out and scored. Recommendations on the map are at unsampled locations.</p>
+    <p>To regenerate these results from the bundled data, run <code>python3 top_pick_benchmark.py</code> from the repository root.</p>
+  </section>
+
+  <section class="card" id="economics" aria-labelledby="economics-title">
+    <h2 id="economics-title">Estimated cost recovery</h2>
+    <p>Simple payback divides the upfront installation cost by annual gross revenue minus annual operating costs. It assumes installation today, steady generation, and a constant sale price. When annual revenue does not cover operating costs, the estimate shows no payback.</p>
+    <p>The reference costs are $1,968 per kW installed and $43 per kW per year to operate, in 2023 dollars. The atlas scales those costs with turbine capacity. The estimate excludes financing, taxes, and incentives. NREL’s reference project life is 25 years, so a longer payback would exceed that benchmark life. <a href="https://www.nrel.gov/docs/fy25osti/91775.pdf#page=31">NREL land-based wind cost benchmark</a></p>
+  </section>
+
   <section class="card" id="connecticut" aria-labelledby="connecticut-title">
     <h2 id="connecticut-title">Connecticut model results</h2>
     <p>Connecticut uses 102 sites with distinct Open-Meteo grid centers and the same 2020–2024 daily wind at 100 m. We added 47 sites in coverage gaps. The average distance from a sampled site to its nearest other site fell from 14.0 to 10.6 km, close to New Jersey’s 10.7 km. This is the spacing metric shown beside the site count in the atlas.</p>

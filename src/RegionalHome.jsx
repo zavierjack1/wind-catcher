@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { atlasStates, coordinates, defaultScenario, dollars, loadAtlas, wholeNumber } from "./atlas-model.js";
 import { maxWindAgeMs, useLiveWind, windGrid } from "./live-wind.js";
+import { estimatePayback, paybackLabel } from "./turbine-cost.js";
 import { WindParticles } from "./WindParticles.jsx";
 
 const mapWidth = 880;
@@ -69,6 +70,7 @@ export function RegionalHome() {
     const [paused, setPaused] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
     const siteWind = session.fresh ? feed.sites[sites.indexOf(selected)] : null;
     const annual = selected.stats?.fullLoadHours * ratedPower;
+    const payback = estimatePayback(annual, ratedPower, price);
     const [pinX, pinY] = project(selected.location);
     const { atlas } = selected.region;
 
@@ -93,8 +95,13 @@ export function RegionalHome() {
         <header><div className="brand"><span className="pinwheel" aria-hidden="true">✿</span> Wind Catcher</div>
             <a className="atlas-home-link" href="?state=nj">Explore the atlas →</a></header>
         <main className="regional">
-            <section className="intro"><h1>Wind over the <em>Northeast.</em></h1>
-                <p>See where our models would put turbines and what they could generate in the wind right now.</p></section>
+            <section className="intro">
+                <div className="tag"><span aria-hidden="true"></span> MACHINE LEARNING FOR WIND ENERGY</div>
+                <h1>Wind over the <em>Northeast.</em></h1>
+                <p>Wind Catcher uses historical wind data to estimate turbine generation at known sites. We train a linear regression
+                    model for each state to rank new sites using factors like elevation, land cover, and distance to shore.</p>
+                <p>See how much power the recommended sites could produce in the wind right now.</p>
+            </section>
             <div className="regional-grid">
                 <section className="regional-map card" aria-label="Northeast wind and modeled turbine sites"
                     style={{ aspectRatio: `${mapWidth} / ${height}` }}>
@@ -135,7 +142,10 @@ export function RegionalHome() {
                             {!selected.rank && <div><dt>Average wind</dt><dd>{Number.isFinite(selected.stats?.wind) ? `${selected.stats.wind.toFixed(1)} m/s` : "—"}</dd></div>}
                             <div><dt>Modeled annual generation</dt><dd>{Number.isFinite(annual) ? `${wholeNumber.format(annual)} MWh` : "—"}</dd></div>
                             <div><dt>Annual gross revenue</dt><dd>{Number.isFinite(annual) ? dollars.format(annual * price) : "—"}</dd></div>
+                            <div><dt>Estimated cost recovery</dt><dd>{paybackLabel(payback)}</dd></div>
                         </dl>
+                        <p>Sale price {dollars.format(price)}/MWh · Installed today · <a className="inline-methodology"
+                            href={import.meta.env.DEV ? "/docs/methodology.html#economics" : "methodology.html#economics"}>Cost assumptions</a></p>
                         <p>{selected.rank ? "Annual estimate from the state’s best tested model."
                             : `${atlas.archivePeriod} estimate from the four nearest archive sites.`}</p>
                     </div>
@@ -149,11 +159,13 @@ export function RegionalHome() {
                     const { atlas: stateAtlas, model } = region;
                     const site = sites.find(item => item.region === region);
                     const energy = site.stats.fullLoadHours * ratedPower;
+                    const sitePayback = estimatePayback(energy, ratedPower, price);
                     return <article className="card regional-state" key={stateAtlas.id}>
                         <div className="regional-state-top"><h3>{stateAtlas.name}</h3><span>{stateAtlas.locations.length} sample sites</span></div>
                         <p>Top recommended site</p>
                         <div className="regional-numbers"><div><strong>{wholeNumber.format(energy)}</strong><span>MWh/year</span></div>
-                            <div><strong>{dollars.format(energy * price)}</strong><span>gross/year</span></div></div>
+                            <div><strong>{dollars.format(energy * price)}</strong><span>gross/year</span></div>
+                            <div><strong>{paybackLabel(sitePayback)}</strong><span>estimated cost recovery</span></div></div>
                         <p>Held-out rank {model.correlation.toFixed(3)} · {stateAtlas.averageNearestKm.toFixed(2)} km avg. spacing</p>
                         <div className="regional-actions"><button type="button" className="data-action" onClick={() => showOnMap(site)}>Show on map</button>
                             <a className="data-action" href={`?state=${stateAtlas.id}`}>Explore model →</a></div>
