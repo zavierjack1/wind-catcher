@@ -12,7 +12,7 @@
 <header><div class="brand">Wind Catcher</div><a href="index.html">Back to atlas</a></header>
 <main class="methodology">
   <h1>Try your own data</h1>
-  <p>Find candidate turbine sites between your wind data locations. The CSV is processed in your browser.</p>
+  <p>Upload daily wind readings from at least four locations. Wind Catcher uses those readings to estimate wind speed and annual turbine generation at new points between your locations.</p>
   <section class="card">
     <h2>Choose a wind CSV</h2>
     <p>Use the atlas download as a template. Include at least four distinct locations with daily mean wind speeds in m/s at 100 m above ground. All sites need the same dates for one or more complete calendar years.</p>
@@ -24,7 +24,7 @@
   </section>
   <section class="card" id="custom-wind-results" hidden>
     <h2>Recommended locations</h2>
-    <p>The model searches a grid inside the area enclosed by your sites. Estimates use four distance-weighted neighbors, an example 3 MW turbine, and a sale price of $50/MWh before costs and losses.</p>
+    <p>These are new locations ranked by estimated annual generation. Each estimate uses wind from the four nearest sites in your CSV, with closer sites counting more. Revenue assumes one 3 MW turbine and a sale price of $50/MWh, before costs and losses.</p>
     <div class="table-scroll"><table>
       <thead><tr><th scope="col">Rank</th><th scope="col">Latitude, longitude</th><th scope="col">Wind (m/s)</th><th scope="col">MWh/year</th><th scope="col">Gross revenue/year</th></tr></thead>
       <tbody id="custom-wind-rows"></tbody>

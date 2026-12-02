@@ -19,3 +19,7 @@ __pycache__/
 
 # Local state expansion downloads and model results
 /.wind-catcher/
+
+# Playwright run artifacts
+/test-results/
+/playwright-report/

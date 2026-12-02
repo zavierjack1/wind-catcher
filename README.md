@@ -12,7 +12,7 @@ open docs/index.html
 
 On Windows or Linux, open `docs/index.html` in your browser. The bundled models, state cards, and map pins work offline. With an internet connection, the homepage fetches current 100 m wind from Open-Meteo every 15 minutes and estimates session revenue for the displayed turbines at $50/MWh.
 
-Choose **Explore model** on the **New York** card to explore 728 sites with complete 2024 Open-Meteo data and an average nearest-site distance of 10.99 km. The atlas starts with New York’s highest-ranked model inputs and shows how New Jersey’s model performed on the same year. The annual view includes labeled synthetic generation for 2020–2023, anchored to 2024. New York’s model fits the five-year mean annual generation and is evaluated against real 2024 wind-derived generation at held-out locations. The daily view and custom wind pins use real 2024 data. Download the wind archive and synthetic annual generation separately from the atlas. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
+Choose **Explore model** on the **New York** card to explore 728 sites with complete 2024 Open-Meteo data and an average nearest-site distance of 10.99 km. The atlas starts with New York’s highest-ranked model inputs and shows how New Jersey’s model performed on the same year. The annual view includes labeled synthetic generation for 2020–2023, anchored to 2024. New York’s model fits the five-year mean annual generation and is evaluated against real 2024 wind-derived generation at held-out locations. The daily view and custom wind pins use real 2024 data. **Download model data** exports the real 2024 wind archive. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
 
 ## Develop the React atlas
 
@@ -28,7 +28,7 @@ The dev server prints its local URL. Run the build after editing the React sourc
 
 ## Try your own data
 
-In the atlas, choose **Download raw model data (CSV)** for a template, then **Try your own data** to load your CSV and calculate recommendations. The browser reads the file locally.
+Use the atlas’s model data download as a CSV template. Open `docs/custom-data.html` directly to load your CSV and calculate recommendations. The browser reads the file locally.
 
 Use one row per site per UTC day. Provide at least four distinct coordinates that enclose an area, with the same dates at every site for one or more complete calendar years. Use daily mean winds in meters per second at 100 m above ground. Use simple comma-separated fields. The elevation column in the template is optional.
 
@@ -38,6 +38,15 @@ date_utc,site_id,latitude,longitude,wind_height_m,daily_mean_wind_speed_m_s
 ```
 
 The custom-data tool searches between your sites and returns up to five candidate coordinates ranked by estimated annual generation. The New Jersey map and its bundled archive are available separately from **Back to atlas**.
+
+### Test the CSV upload
+
+```sh
+npx playwright install chromium --only-shell
+npm run test:e2e
+```
+
+The tests open the standalone CSV tool, upload a complete year of wind data, and check the resulting recommendations. They also verify that an incomplete year shows a validation message.
 
 ## How it works
 

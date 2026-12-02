@@ -96,7 +96,7 @@
     <p>Shore distance and estimated generation had a rank correlation of +0.26 in the 2024 New York sample. We used the same holdouts to choose and score the best input combination, so the result is exploratory. The model ranks 3,623 unsampled candidates on a roughly 5 km grid. Candidates are 3–45 km from the closest sample, and recommendations are at least 30 km apart. Recommendations estimate mean annual generation over the 2020–2024 training period for the example turbine.</p>
     <h3>Synthetic annual generation</h3>
     <p>For each New York site and each year from 2020 through 2023, the synthetic annual value blends 75% of that site’s real 2024 wind-derived generation with 25% of the corresponding year’s generation from the original New York pilot. The pilot component uses the four closest pilot sites, weighted by inverse squared distance. These estimates apply to the example 3 MW turbine.</p>
-    <p>The model fits the per-site mean of the four synthetic values and the 2024 value. In each holdout, it fits that mean using training sites and checks predictions against generation from real 2024 winds at held-out sites. The annual view and CSV label the synthetic values. Daily wind and custom nearby-wind pins use 2024.</p>
+    <p>The model fits the per-site mean of the four synthetic values and the 2024 value. In each holdout, it fits that mean using training sites and checks predictions against generation from real 2024 winds at held-out sites. The annual view labels the synthetic estimates. Download model data exports the real 2024 daily wind used by the daily view and custom nearby-wind pins.</p>
   </section>
 
   <section class="card" id="connecticut" aria-labelledby="connecticut-title">

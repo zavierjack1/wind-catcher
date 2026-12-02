@@ -269,9 +269,8 @@ function App({ setState }) {
                 <div className="tag"><span></span> HISTORICAL WIND EXPLORER</div><h1>Catch the <em>wind.</em></h1>
                 <p>Explore where a wind turbine could do well in {name}. Start with predicted sites between the archive dots, then compare them under the same turbine and sale price.</p>
                 <div className="data-actions">
-                    <button className="data-action" type="button" onClick={() => window.downloadWindCsv(archive, id)}>{annualEstimates ? "Download real 2024 data (CSV)" : "Download raw model data (CSV)"}</button>
-                    {annualEstimates && <button className="data-action" type="button" onClick={() => window.downloadAnnualEstimates(locations, annualEstimates)}>Download synthetic annual generation (CSV)</button>}
-                    <a className="data-action" href={page("custom-data.html")}>Try your own data</a><a className="data-action" href={page("methodology.html")}>Methodology</a>
+                    <button className="data-action" type="button" onClick={() => window.downloadWindCsv(archive, id)}>{id === "ny" ? "Download model data" : "Download raw model data (CSV)"}</button>
+                    <a className="data-action" href={page("methodology.html")}>Methodology</a>
                 </div>
             </section>
             <div className="dashboard">
