@@ -2,27 +2,29 @@
 
 Wind Catcher estimates wind and turbine generation at unsampled locations. The New Jersey demo ships with five years of wind data and five recommended sites, so you can see the same results as soon as you open it. Change the geographic model inputs in **Model predictions** to update the recommended sites.
 
-## Run the demo
+## Quick start with Docker
+
+Start Docker with Docker Compose installed, then run these commands in a terminal.
 
 ```sh
 git clone https://github.com/zavierjack1/wind-catcher.git
 cd wind-catcher
-open docs/index.html
-```
-
-On Windows or Linux, open `docs/index.html` in your browser. The bundled models, state cards, and map pins work offline. With an internet connection, the homepage fetches current 100 m wind from Open-Meteo every 15 minutes and estimates session revenue for the displayed turbines at $50/MWh.
-
-Choose **Explore model** on the **New York** card to explore 728 sites with complete 2024 Open-Meteo data and an average nearest-site distance of 10.99 km. The atlas starts with New York’s highest-ranked model inputs and shows how New Jersey’s model performed on the same year. The annual view includes labeled synthetic generation for 2020–2023, anchored to 2024. New York’s model fits the five-year mean annual generation and is evaluated against real 2024 wind-derived generation at held-out locations. The daily view and custom wind pins use real 2024 data. **Download model data** exports the real 2024 wind archive. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
-
-## Run with Docker
-
-From the repository root, with Docker and Docker Compose running:
-
-```sh
 docker compose up --build
 ```
 
-Open [Wind Catcher on port 8080](http://localhost:8080). Press Ctrl+C to stop the app. Compose starts Nginx for the React frontend and FastAPI for geographic model predictions. Click inside a state to compare the API prediction with the nearby-wind estimate. The frontend proxies the API on the same port. Open [the API documentation](http://localhost:8080/api/docs) for request examples.
+Open [Wind Catcher](http://localhost:8080) and click inside a state to compare the geographic model’s prediction with the nearby-wind estimate for that location. Press Ctrl+C in the terminal to stop the app.
+
+Compose starts the React frontend served by Nginx and the Python prediction API. Nginx forwards API requests on the same port. See the [FastAPI documentation](http://localhost:8080/api/docs) for request examples.
+
+## Offline demo
+
+Open `docs/index.html` directly in a browser to explore the maps, recommended sites, and nearby-wind estimates without starting a server. **Geographic predictions for custom pins require the API** and are unavailable when you open the file directly.
+
+## Explore the atlas
+
+With an internet connection, the homepage fetches current 100 m wind from Open-Meteo every 15 minutes and estimates session revenue for the displayed turbines at $50/MWh.
+
+Choose **Explore model** on the **New York** card to explore 728 sites with complete 2024 Open-Meteo data and an average nearest-site distance of 10.99 km. The atlas starts with New York’s highest-ranked model inputs and shows how New Jersey’s model performed on the same year. The annual view includes labeled synthetic generation for 2020–2023, anchored to 2024. New York’s model fits the five-year mean annual generation and is evaluated against real 2024 wind-derived generation at held-out locations. The daily view and custom wind pins use real 2024 data. **Download model data** exports the real 2024 wind archive. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
 
 ## Develop the React atlas
 
