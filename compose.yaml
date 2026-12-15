@@ -1,0 +1,14 @@
+services:
+  wind-catcher:
+    build:
+      context: .
+      target: web
+    depends_on:
+      - prediction
+    ports:
+      - "127.0.0.1:8080:80"
+
+  prediction:
+    build:
+      context: .
+      target: api

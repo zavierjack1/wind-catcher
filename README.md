@@ -14,6 +14,16 @@ On Windows or Linux, open `docs/index.html` in your browser. The bundled models,
 
 Choose **Explore model** on the **New York** card to explore 728 sites with complete 2024 Open-Meteo data and an average nearest-site distance of 10.99 km. The atlas starts with New York’s highest-ranked model inputs and shows how New Jersey’s model performed on the same year. The annual view includes labeled synthetic generation for 2020–2023, anchored to 2024. New York’s model fits the five-year mean annual generation and is evaluated against real 2024 wind-derived generation at held-out locations. The daily view and custom wind pins use real 2024 data. **Download model data** exports the real 2024 wind archive. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
 
+## Run with Docker
+
+From the repository root, with Docker and Docker Compose running:
+
+```sh
+docker compose up --build
+```
+
+Open [Wind Catcher on port 8080](http://localhost:8080). Press Ctrl+C to stop the app. Compose starts Nginx for the React frontend and FastAPI for geographic model predictions. Click inside a state to compare the API prediction with the nearby-wind estimate. The frontend proxies the API on the same port. Open [the API documentation](http://localhost:8080/api/docs) for request examples.
+
 ## Develop the React atlas
 
 Use Node.js 22.12+ with npm. The React source is in `src/`. The production build writes the browser bundle to `docs/atlas.js` so the demo still opens directly from disk after a clone.
@@ -25,6 +35,17 @@ npm run build
 ```
 
 The dev server prints its local URL. Run the build after editing the React source to update the checked-in offline demo.
+
+To run the prediction API during development, use a second terminal:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r prediction-requirements.txt
+python -m uvicorn prediction_api:app --port 8000
+```
+
+Vite forwards prediction requests to port 8000. The bundled atlas and nearby-wind pins also work when opened directly from disk. The geographic API uses bundled land-cover and terrain rasters and the fitted models in `prediction_data/`. After regenerating the state atlas data, run `python3 export_prediction_models.py` to refresh the API’s coefficients.
 
 ## Try your own data
 

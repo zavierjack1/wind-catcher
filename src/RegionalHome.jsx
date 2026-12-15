@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { atlasStates, coordinates, defaultScenario, dollars, loadAtlas, wholeNumber } from "./atlas-model.js";
 import { maxWindAgeMs, useLiveWind, windGrid } from "./live-wind.js";
 import { estimatePayback, paybackLabel } from "./turbine-cost.js";
+import { useGeographicPrediction } from "./use-geographic-prediction.js";
 import { WindParticles } from "./WindParticles.jsx";
 
 const mapWidth = 880;
@@ -35,7 +36,7 @@ function buildRegion() {
         const mask = atlas.bestMask ?? atlas.defaultMask;
         const outline = atlas.boundary.map(ring => "M" + ring.map(([lon, lat]) =>
             project([lat, lon]).map(value => value.toFixed(1)).join(",")).join("L") + "Z").join(" ");
-        return { atlas, outline, model: atlas.comparisons[mask], sites: atlas.recommendations(mask).slice(0, sitesPerState) };
+        return { atlas, outline, mask, model: atlas.comparisons[mask], sites: atlas.recommendations(mask).slice(0, sitesPerState) };
     });
     const sites = regions.flatMap(region => region.sites.map(site => ({ ...site, region })));
     return { regions, sites, height, project, unproject, grid: windGrid(bounds) };
@@ -73,6 +74,7 @@ export function RegionalHome() {
     const payback = estimatePayback(annual, ratedPower, price);
     const [pinX, pinY] = project(selected.location);
     const { atlas } = selected.region;
+    const geographic = useGeographicPrediction(atlas.id, selected.location, selected.region.mask, !selected.rank);
 
     function pin(region, event) {
         const svg = event.currentTarget.ownerSVGElement;
@@ -144,6 +146,9 @@ export function RegionalHome() {
                             <div><dt>Annual gross revenue</dt><dd>{Number.isFinite(annual) ? dollars.format(annual * price) : "—"}</dd></div>
                             <div><dt>Estimated cost recovery</dt><dd>{paybackLabel(payback)}</dd></div>
                         </dl>
+                        {geographic && <p aria-live="polite"><strong>Geographic model</strong> · {geographic.loading
+                            ? "Estimating…" : geographic.unavailable ? "Unavailable for this pin."
+                            : `${wholeNumber.format(geographic.fullLoadHours * ratedPower)} MWh/year`}</p>}
                         <p>Sale price {dollars.format(price)}/MWh · Installed today · <a className="inline-methodology"
                             href={import.meta.env.DEV ? "/docs/methodology.html#economics" : "methodology.html#economics"}>Cost assumptions</a></p>
                         <p>{selected.rank ? "Annual estimate from the state’s best tested model."

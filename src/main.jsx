@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { estimatePayback, paybackLabel } from "./turbine-cost.js";
+import { useGeographicPrediction } from "./use-geographic-prediction.js";
 import { RegionalHome } from "./RegionalHome.jsx";
 import { GenerationChart, YearChart } from "./Charts.jsx";
 import {
@@ -251,6 +252,7 @@ function App({ setState }) {
     const location = pin?.location ?? locations[spot];
     const stats = pin ? pin.stats : readSite(spot).stats;
     const payback = estimatePayback(stats?.fullLoadHours * scenario.ratedPower, scenario.ratedPower, scenario.pricePerMWh);
+    const geographic = useGeographicPrediction(id, location, mask, Boolean(pin && !pin.rank));
     const elevation = elevationLabel(pin ? pin.elevation : location[2], Boolean(pin));
     const shore = shoreLabel(pin ? pin.shore : shoreDistances[spot]);
     const current = {
@@ -361,6 +363,9 @@ function App({ setState }) {
                             <Stats stats={stats} scenario={scenario} />
                             {!wind && <div><dt>Estimated cost recovery</dt><dd>{paybackLabel(payback)}</dd></div>}
                         </dl>
+                        {geographic && <p aria-live="polite"><strong>Geographic model</strong> · {geographic.loading
+                            ? "Estimating…" : geographic.unavailable ? "Unavailable for this pin."
+                            : `${wholeNumber.format(geographic.fullLoadHours * scenario.ratedPower)} MWh/yr · ${dollars.format(geographic.fullLoadHours * scenario.ratedPower * scenario.pricePerMWh)} gross/yr`}</p>}
                         <p>{pin?.rank && annualEstimates ? "2020–2024 model estimate" : pin
                             ? `${archivePeriod} ${pin.rank ? "geographic model estimate" : "estimate from nearby sites"}` : readSite(spot).period}</p>
                         <p>{simulated ? "Generation scales with the turbine size below the map." : "Estimates use daily mean winds at 100 m and the turbine settings below the map."}</p>

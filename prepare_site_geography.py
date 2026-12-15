@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import gzip
 import json
 import math
 import re
@@ -39,6 +40,8 @@ def read_terrain():
 
 def read_regional_tiff(path, bits, sample_type, pixel_format):
     data = path.read_bytes()
+    if path.suffix == ".gz":
+        data = gzip.decompress(data)
     if data[:4] != b"II*\x00":
         raise ValueError("Expected the little-endian TIFF from the NLCD export service.")
     def unpack(fmt, offset):

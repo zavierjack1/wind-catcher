@@ -99,6 +99,12 @@
     <p>The model fits the per-site mean of the four synthetic values and the 2024 value. In each holdout, it fits that mean using training sites and checks predictions against generation from real 2024 winds at held-out sites. The annual view labels the synthetic estimates. Download model data exports the real 2024 daily wind used by the daily view and custom nearby-wind pins.</p>
   </section>
 
+  <section class="card" id="prediction-api" aria-labelledby="prediction-api-title">
+    <h2 id="prediction-api-title">Two estimates for a custom pin</h2>
+    <p>The browser estimates wind from the four closest archive sites and applies the example power curve. When the prediction API is running, the pin also shows an annual estimate from the fitted geographic model. The API derives the same geographic inputs used for training at the clicked coordinates. The homepage uses each state’s default model, and the atlas uses the selected inputs.</p>
+    <p>The prediction service uses the same USGS 3DEP terrain and 2020 Annual NLCD land-cover exports as the recommendation builders. Python fits the coefficients offline and loads the saved models when the service starts.</p>
+  </section>
+
   <section class="card" id="top-picks" aria-labelledby="top-picks-title">
     <h2 id="top-picks-title">How often does the model find the best sites?</h2>
     <p>In each held-out region and evaluation year, we rank sites using a model trained outside that region. We take its top three picks and count how many fall in the top 10% by wind-derived annual generation in that holdout. We round the size of the top 10% up and include ties at the cutoff. The atlas shows the total hits and picks across holdouts for the selected input combination.</p>
