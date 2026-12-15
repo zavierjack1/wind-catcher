@@ -2,6 +2,8 @@
 
 Wind Catcher estimates wind and turbine generation at unsampled locations. The New Jersey demo ships with five years of wind data and five recommended sites, so you can see the same results as soon as you open it. Change the geographic model inputs in **Model predictions** to update the recommended sites.
 
+![Northeast wind map with recommended turbine sites and revenue estimates for New York, New Jersey, and Connecticut](screenshots/regional.png)
+
 ## Quick start with Docker
 
 Start Docker with Docker Compose installed, then run these commands in a terminal.
@@ -25,6 +27,8 @@ Open `docs/index.html` directly in a browser to explore the maps, recommended si
 With an internet connection, the homepage fetches current 100 m wind from Open-Meteo every 15 minutes and estimates session revenue for the displayed turbines at $50/MWh.
 
 Choose **Explore model** on the **New York** card to explore 728 sites with complete 2024 Open-Meteo data and an average nearest-site distance of 10.99 km. The atlas starts with New York’s highest-ranked model inputs and shows how New Jersey’s model performed on the same year. The annual view includes labeled synthetic generation for 2020–2023, anchored to 2024. New York’s model fits the five-year mean annual generation and is evaluated against real 2024 wind-derived generation at held-out locations. The daily view and custom wind pins use real 2024 data. **Download model data** exports the real 2024 wind archive. Select **Connecticut** for its 102-site atlas and state-specific model. The map shows the average distance from each sample to its nearest other site. Use the map controls to zoom in or out and drag to pan when zoomed.
+
+![New York atlas showing model inputs, sampled locations, and estimated generation for the top recommended site](screenshots/new-york.png)
 
 ## Develop the React atlas
 
